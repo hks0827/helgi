@@ -1,0 +1,129 @@
+import type { LoadType, SetRecord, Side, WeightUnit } from '../db.ts'
+
+/** 편집 화면에서 쓰는 세트 초안. 시간은 분 단위로 다룬다. */
+export interface SetDraft {
+  weight?: number
+  /** 무게 기록의 단위. 과거 기록을 표시할 때 기구의 현재 단위 대신 쓴다. */
+  unit?: WeightUnit
+  pin?: number
+  level?: number
+  durationMin?: number
+  reps?: number
+  side: Side
+}
+
+export function toDraft(s: SetRecord): SetDraft {
+  return {
+    weight: s.weight,
+    unit: s.unit,
+    pin: s.pin,
+    level: s.level,
+    durationMin: s.durationSec != null ? Math.round((s.durationSec / 60) * 10) / 10 : undefined,
+    reps: s.reps,
+    side: s.side,
+  }
+}
+
+export function defaultDraft(loadType: LoadType, unilateral: boolean): SetDraft {
+  const side: Side = unilateral ? 'each' : 'both'
+  switch (loadType) {
+    case 'kg':
+      return { weight: 10, unit: 'kg', reps: 15, side }
+    case 'lb':
+      return { weight: 20, unit: 'lb', reps: 15, side }
+    case 'pin':
+      return { pin: 5, reps: 15, side }
+    case 'cardio':
+      return { level: 10, durationMin: 10, side }
+    case 'bodyweight':
+      return { reps: 15, side }
+  }
+}
+
+/** 부하 표기만. "40kg", "90lb", "6번핀", "15단계 3분", 맨몸은 빈 문자열 */
+export function loadLabel(d: SetDraft, loadType: LoadType): string {
+  switch (loadType) {
+    case 'kg':
+    case 'lb':
+      return `${fmtNum(d.weight ?? 0)}${d.unit ?? loadType}`
+    case 'pin':
+      return `${d.pin ?? 0}번핀`
+    case 'cardio':
+      return `${d.level ?? 0}단계 ${fmtNum(d.durationMin ?? 0)}분`
+    case 'bodyweight':
+      return ''
+  }
+}
+
+function fmtNum(n: number): string {
+  return Number.isInteger(n) ? String(n) : n.toFixed(1).replace(/\.0$/, '')
+}
+
+function repsLabel(d: SetDraft): string {
+  if (d.reps == null) return ''
+  if (d.side === 'each') return `양쪽 각 ${d.reps}개`
+  if (d.side === 'left') return `왼쪽 ${d.reps}개`
+  if (d.side === 'right') return `오른쪽 ${d.reps}개`
+  return `${d.reps}개`
+}
+
+function sameSet(a: SetDraft, b: SetDraft): boolean {
+  return (
+    a.weight === b.weight &&
+    a.unit === b.unit &&
+    a.pin === b.pin &&
+    a.level === b.level &&
+    a.durationMin === b.durationMin &&
+    a.reps === b.reps &&
+    a.side === b.side
+  )
+}
+
+/** 연속된 같은 세트를 묶는다. */
+export function groupSets(drafts: SetDraft[]): { set: SetDraft; count: number }[] {
+  const groups: { set: SetDraft; count: number }[] = []
+  for (const d of drafts) {
+    const last = groups[groups.length - 1]
+    if (last && sameSet(last.set, d)) last.count++
+    else groups.push({ set: d, count: 1 })
+  }
+  return groups
+}
+
+/** 수기 기록 형식. "40kg 15개 5세트", "15단계 3분", "100개" */
+export function summaryKo(drafts: SetDraft[], loadType: LoadType): string {
+  if (drafts.length === 0) return '기록 없음'
+  return groupSets(drafts)
+    .map(({ set, count }) => {
+      const parts = [loadLabel(set, loadType), repsLabel(set)].filter(Boolean)
+      if (loadType !== 'cardio' && !(loadType === 'bodyweight' && count === 1 && set.side === 'both')) {
+        parts.push(`${count}세트`)
+      } else if (loadType === 'cardio' && count > 1) {
+        parts.push(`${count}회`)
+      }
+      return parts.join(' ')
+    })
+    .join(', ')
+}
+
+/** 목록용 짧은 형식. "40kg x 15 x 5" */
+export function summaryShort(drafts: SetDraft[], loadType: LoadType): string {
+  if (drafts.length === 0) return '-'
+  return groupSets(drafts)
+    .map(({ set, count }) => {
+      if (loadType === 'cardio') return loadLabel(set, loadType) + (count > 1 ? ` x ${count}` : '')
+      const load = loadLabel(set, loadType)
+      const reps = `${set.reps ?? 0}${set.side === 'each' ? '(각)' : ''}`
+      return [load, reps, String(count)].filter(Boolean).join(' x ')
+    })
+    .join(' / ')
+}
+
+/** 무게 기구인지 */
+export const isWeight = (t: LoadType): t is WeightUnit => t === 'kg' || t === 'lb'
+
+/** 과거 세트가 현재 기구 단위로 그대로 다시 쓸 수 있는지. 단위가 바뀌었으면 false */
+export function compatible(drafts: SetDraft[], loadType: LoadType): boolean {
+  if (!isWeight(loadType)) return true
+  return drafts.every((d) => d.unit === loadType)
+}

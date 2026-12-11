@@ -1,0 +1,36 @@
+import type { Slot } from '../db.ts'
+
+const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
+
+const pad = (n: number) => String(n).padStart(2, '0')
+
+/** 로컬 시간 기준 YYYY-MM-DD */
+export function toDateStr(d: Date = new Date()): string {
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
+export function parseDateStr(s: string): Date {
+  const [y, m, d] = s.split('-').map(Number)
+  return new Date(y, m - 1, d)
+}
+
+export function weekdayOf(s: string): number {
+  return parseDateStr(s).getDay()
+}
+
+export function weekdayKo(s: string): string {
+  return WEEKDAYS[weekdayOf(s)]
+}
+
+/** "12.10" */
+export function monthDay(s: string): string {
+  const d = parseDateStr(s)
+  return `${d.getMonth() + 1}.${d.getDate()}`
+}
+
+/** 15시 이전은 점심, 이후는 저녁 */
+export function inferSlot(d: Date = new Date()): Slot {
+  return d.getHours() < 15 ? 'lunch' : 'dinner'
+}
+
+export const SLOT_LABEL: Record<Slot, string> = { lunch: '점심', dinner: '저녁' }

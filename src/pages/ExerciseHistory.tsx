@@ -1,0 +1,52 @@
+import { useLiveQuery } from 'dexie-react-hooks'
+import { useParams } from 'react-router-dom'
+import { db } from '../db.ts'
+import { SLOT_LABEL, monthDay, weekdayKo } from '../lib/dates.ts'
+import { summaryKo, toDraft } from '../lib/format.ts'
+import { setsOf } from '../lib/records.ts'
+
+/** 한 동작의 헬스장별 기록 이력 */
+export function ExerciseHistory() {
+  const { id = '' } = useParams()
+  const data = useLiveQuery(async () => {
+    const exercise = await db.exercises.get(id)
+    if (!exercise) return null
+    const eqs = await db.equipment.where('exerciseId').equals(id).toArray()
+    const gyms = await db.gyms.toArray()
+    const entries = (await db.entries.where('equipmentId').anyOf(eqs.map((e) => e.id)).toArray())
+      .filter((e) => e.status === 'done' || e.status === 'stopped')
+      .sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0))
+    const rows = await Promise.all(
+      entries.map(async (entry) => {
+        const session = await db.sessions.get(entry.sessionId)
+        const eq = eqs.find((e) => e.id === entry.equipmentId)!
+        const sets = (await setsOf(entry.id)).map(toDraft)
+        return { entry, session, gym: gyms.find((g) => g.id === eq.gymId)?.name ?? '', text: summaryKo(sets, eq.loadType) }
+      }),
+    )
+    return { exercise, rows }
+  }, [id])
+  if (data === undefined) return null
+  if (data === null) return <p>종목을 찾을 수 없습니다.</p>
+  return (
+    <div className="space-y-4">
+      <h1 className="text-2xl font-bold">{data.exercise.name}</h1>
+      <ul className="space-y-2">
+        {data.rows.map(({ entry, session, gym, text }) => (
+          <li key={entry.id} className="rounded-xl bg-slate-900 p-3">
+            <p className="text-sm text-slate-400">
+              {session && `${monthDay(session.date)} ${weekdayKo(session.date)} ${SLOT_LABEL[session.slot]}`} · {gym}
+            </p>
+            <p>{text}</p>
+            {entry.status === 'stopped' && (
+              <p className="text-sm text-amber-400">
+                중단{entry.painArea && ` · ${entry.painArea} 통증`}
+                {entry.note && ` · ${entry.note}`}
+              </p>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
