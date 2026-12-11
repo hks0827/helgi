@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { downloadBackup, importBackup } from '../lib/backup.ts'
+import { downloadBackup, importBackup, mergeBackup } from '../lib/backup.ts'
 import { isPersisted, requestPersistentStorage } from '../lib/storage.ts'
 
 export function Settings() {
   const [persisted, setPersisted] = useState<boolean | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  const mergeRef = useRef<HTMLInputElement>(null)
   useEffect(() => {
     void isPersisted().then(setPersisted)
   }, [])
@@ -33,13 +34,33 @@ export function Settings() {
         <button className="h-11 w-full rounded-lg bg-slate-800" onClick={() => downloadBackup()}>
           JSON으로 내보내기
         </button>
+        <button className="h-11 w-full rounded-lg bg-slate-800" onClick={() => mergeRef.current?.click()}>
+          JSON 합쳐서 가져오기(기존 데이터 유지)
+        </button>
+        <input
+          ref={mergeRef}
+          type="file"
+          accept="application/json,.json"
+          className="hidden"
+          onChange={async (e) => {
+            const file = e.target.files?.[0]
+            e.target.value = ''
+            if (!file) return
+            try {
+              const { sessions } = await mergeBackup(await file.text())
+              window.alert(`운동 기록 ${sessions}개를 추가했습니다.`)
+            } catch (err) {
+              window.alert((err as Error).message)
+            }
+          }}
+        />
         <button className="h-11 w-full rounded-lg bg-slate-800" onClick={() => fileRef.current?.click()}>
           JSON 가져오기(현재 데이터를 덮어씀)
         </button>
         <input
           ref={fileRef}
           type="file"
-          accept="application/json"
+          accept="application/json,.json"
           className="hidden"
           onChange={async (e) => {
             const file = e.target.files?.[0]
