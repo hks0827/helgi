@@ -1,0 +1,1 @@
+{"name":"헬기 - 헬스 기록","short_name":"헬기","description":"개인 운동 기록 앱","start_url":"/helgi/","display":"standalone","background_color":"#0b0f14","theme_color":"#0b0f14","lang":"ko","scope":"/helgi/","icons":[{"src":"favicon.svg","sizes":"any","type":"image/svg+xml","purpose":"any"}]}
