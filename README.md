@@ -24,7 +24,7 @@ npm run lint
 
 ## 배포
 
-`main`에 푸시하면 GitHub Actions가 GitHub Pages로 배포한다. 저장소 Settings > Pages에서 Source를 "GitHub Actions"로 한 번 설정해야 한다. 배포 주소는 `https://<사용자>.github.io/helgi/`이며, 휴대폰 브라우저에서 열어 홈 화면에 추가해 쓴다.
+`main`에 푸시하면 GitHub Actions가 빌드 결과를 `gh-pages` 브랜치에 올리고, GitHub Pages가 그 브랜치를 서빙한다(Settings > Pages: Deploy from a branch, `gh-pages` / root). 배포 주소는 `https://<사용자>.github.io/helgi/`이며, 휴대폰 브라우저에서 열어 홈 화면에 추가해 쓴다.
 
 ## 데이터 모델
 
