@@ -1,4 +1,5 @@
 import type { LoadType, SetRecord, Side, WeightUnit } from '../db.ts'
+import type { MergePlan } from './merge.ts'
 
 /** 편집 화면에서 쓰는 세트 초안. 시간은 분 단위로 다룬다. */
 export interface SetDraft {
@@ -126,4 +127,13 @@ export const isWeight = (t: LoadType): t is WeightUnit => t === 'kg' || t === 'l
 export function compatible(drafts: SetDraft[], loadType: LoadType): boolean {
   if (!isWeight(loadType)) return true
   return drafts.every((d) => d.unit === loadType)
+}
+
+/** 가져오기 결과 안내 문구 */
+export function describePlan(plan: MergePlan): string {
+  const lines = [`운동 기록 ${plan.sessions}개를 추가했습니다.`]
+  if (plan.created.gyms.length) lines.push(`새 헬스장: ${plan.created.gyms.join(', ')}`)
+  if (plan.created.equipment.length) lines.push(`새 기구 ${plan.created.equipment.length}개: ${plan.created.equipment.join(', ')}`)
+  if (plan.duplicates.length) lines.push(`이미 있어서 건너뛴 기록: ${plan.duplicates.join(', ')}`)
+  return lines.join('\n')
 }

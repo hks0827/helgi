@@ -1,0 +1,259 @@
+import { createClient, type Session as AuthSession, type SupabaseClient } from '@supabase/supabase-js'
+import { liveQuery } from 'dexie'
+import { db, SYNCED_TABLES, type SyncedTable } from '../db.ts'
+
+/**
+ * Supabase 동기화.
+ *
+ * 서버에는 helgi_rows 테이블 하나에 (tbl, id, data, deleted)로 모든 행을 저장한다(supabase/schema.sql).
+ * 기기에서 일어난 쓰기는 db.ts의 미들웨어가 outbox에 쌓고, push가 그 시점의 행 상태를 올린다.
+ * pull은 서버가 매긴 seq 커서 이후의 변경만 받는다. 아직 올리지 않은 로컬 변경이 있는 행은 덮어쓰지 않는다
+ * (항상 push 후 pull 하므로, 충돌 시 마지막으로 올린 쪽이 이긴다).
+ */
+
+const LS = {
+  url: 'helgi.sync.url',
+  key: 'helgi.sync.key',
+  cursor: 'helgi.sync.cursor',
+  lastSyncedAt: 'helgi.sync.lastSyncedAt',
+  seeded: 'helgi.sync.seeded',
+}
+
+export interface SyncConfig {
+  url: string
+  key: string
+}
+
+export function getConfig(): SyncConfig | null {
+  const url = localStorage.getItem(LS.url) ?? import.meta.env.VITE_SUPABASE_URL
+  const key = localStorage.getItem(LS.key) ?? import.meta.env.VITE_SUPABASE_KEY
+  return url && key ? { url, key } : null
+}
+
+export function setConfig(cfg: SyncConfig | null): void {
+  if (cfg) {
+    localStorage.setItem(LS.url, cfg.url.trim().replace(/\/+$/, ''))
+    localStorage.setItem(LS.key, cfg.key.trim())
+  } else {
+    localStorage.removeItem(LS.url)
+    localStorage.removeItem(LS.key)
+  }
+  client = null
+  clientFor = ''
+}
+
+let client: SupabaseClient | null = null
+let clientFor = ''
+function getClient(): SupabaseClient | null {
+  const cfg = getConfig()
+  if (!cfg) return null
+  const id = `${cfg.url}|${cfg.key}`
+  if (!client || clientFor !== id) {
+    client = createClient(cfg.url, cfg.key, { auth: { persistSession: true, autoRefreshToken: true } })
+    clientFor = id
+    client.auth.onAuthStateChange((_e, session) => {
+      setState({ user: session?.user.email ?? null })
+      if (session) scheduleSync(0)
+    })
+  }
+  return client
+}
+
+// ---- 상태 (useSyncExternalStore용) ----
+
+export interface SyncState {
+  configured: boolean
+  user: string | null
+  running: boolean
+  pending: number
+  lastSyncedAt: number | null
+  error: string | null
+}
+
+let state: SyncState = {
+  configured: !!getConfig(),
+  user: null,
+  running: false,
+  pending: 0,
+  lastSyncedAt: Number(localStorage.getItem(LS.lastSyncedAt)) || null,
+  error: null,
+}
+const listeners = new Set<() => void>()
+function setState(patch: Partial<SyncState>) {
+  state = { ...state, ...patch }
+  listeners.forEach((l) => l())
+}
+export const syncStore = {
+  subscribe(l: () => void) {
+    listeners.add(l)
+    return () => listeners.delete(l)
+  },
+  get: () => state,
+}
+
+// ---- 인증 ----
+
+export async function signIn(email: string, password: string): Promise<void> {
+  const c = getClient()
+  if (!c) throw new Error('Supabase 주소와 키를 먼저 입력하세요.')
+  const { error } = await c.auth.signInWithPassword({ email: email.trim(), password })
+  if (error) throw new Error(error.message)
+}
+
+export async function signOut(): Promise<void> {
+  await getClient()?.auth.signOut()
+  localStorage.removeItem(LS.cursor)
+  localStorage.removeItem(LS.seeded)
+  setState({ user: null })
+}
+
+async function currentSession(c: SupabaseClient): Promise<AuthSession | null> {
+  const { data } = await c.auth.getSession()
+  return data.session
+}
+
+// ---- push / pull ----
+
+const CHUNK = 500
+
+interface RemoteRow {
+  tbl: SyncedTable
+  id: string
+  data: unknown
+  deleted: boolean
+  seq: number
+}
+
+/** 처음 연결할 때 기기의 모든 기존 데이터를 outbox에 넣어 통째로 올린다. 여러 번 해도 안전하다. */
+async function seedOutbox(): Promise<void> {
+  const at = Date.now()
+  await db.transaction('rw', [db.outbox, ...SYNCED_TABLES.map((n) => db.table(n))], async () => {
+    for (const tbl of SYNCED_TABLES) {
+      const ids = (await db.table(tbl).toCollection().primaryKeys()) as string[]
+      await db.outbox.bulkPut(ids.map((id) => ({ key: `${tbl}:${id}`, tbl, id, at })))
+    }
+  })
+}
+
+async function push(c: SupabaseClient, userId: string): Promise<void> {
+  const items = await db.outbox.orderBy('at').toArray()
+  for (let i = 0; i < items.length; i += CHUNK) {
+    const chunk = items.slice(i, i + CHUNK)
+    const rows = await Promise.all(
+      chunk.map(async (it) => {
+        const row = await db.table(it.tbl).get(it.id)
+        return { user_id: userId, tbl: it.tbl, id: it.id, data: row ?? null, deleted: !row }
+      }),
+    )
+    const { error } = await c.from('helgi_rows').upsert(rows, { onConflict: 'user_id,tbl,id' })
+    if (error) throw new Error(`올리기 실패: ${error.message}`)
+    // 올리는 동안 다시 바뀐 행(at이 달라진 것)은 남겨 둔다.
+    await db.transaction('rw', db.outbox, async () => {
+      const cur = await db.outbox.bulkGet(chunk.map((it) => it.key))
+      const done = chunk.filter((it, j) => cur[j]?.at === it.at).map((it) => it.key)
+      await db.outbox.bulkDelete(done)
+    })
+  }
+}
+
+async function pull(c: SupabaseClient): Promise<void> {
+  let cursor = Number(localStorage.getItem(LS.cursor) ?? 0)
+  for (;;) {
+    const { data, error } = await c
+      .from('helgi_rows')
+      .select('tbl,id,data,deleted,seq')
+      .gt('seq', cursor)
+      .order('seq')
+      .limit(1000)
+    if (error) throw new Error(`받기 실패: ${error.message}`)
+    const rows = (data ?? []) as RemoteRow[]
+    if (!rows.length) break
+    await applyRemote(rows)
+    cursor = rows[rows.length - 1].seq
+    localStorage.setItem(LS.cursor, String(cursor))
+    if (rows.length < 1000) break
+  }
+}
+
+async function applyRemote(rows: RemoteRow[]): Promise<void> {
+  await db.transaction('rw', [db.outbox, ...SYNCED_TABLES.map((n) => db.table(n))], async () => {
+    const keys = rows.map((r) => `${r.tbl}:${r.id}`)
+    const pending = await db.outbox.bulkGet(keys)
+    const applied: string[] = []
+    for (const [i, r] of rows.entries()) {
+      if (pending[i] || !SYNCED_TABLES.includes(r.tbl)) continue
+      if (r.deleted || !r.data) await db.table(r.tbl).delete(r.id)
+      else await db.table(r.tbl).put(r.data)
+      applied.push(keys[i])
+    }
+    // 위의 쓰기도 미들웨어가 outbox에 넣으므로, 서버에서 온 것은 바로 지운다.
+    await db.outbox.bulkDelete(applied)
+  })
+}
+
+let inflight: Promise<void> | null = null
+
+/** push 후 pull. 이미 돌고 있으면 그 작업을 기다린다. */
+export function syncNow(): Promise<void> {
+  if (!inflight) {
+    inflight = runSync().finally(() => {
+      inflight = null
+    })
+  }
+  return inflight
+}
+
+async function runSync(): Promise<void> {
+  const c = getClient()
+  setState({ configured: !!c })
+  if (!c || !navigator.onLine) return
+  const session = await currentSession(c)
+  setState({ user: session?.user.email ?? null })
+  if (!session) return
+  setState({ running: true, error: null })
+  try {
+    if (localStorage.getItem(LS.seeded) !== session.user.id) {
+      await seedOutbox()
+      localStorage.setItem(LS.seeded, session.user.id)
+    }
+    await push(c, session.user.id)
+    await pull(c)
+    const t = Date.now()
+    localStorage.setItem(LS.lastSyncedAt, String(t))
+    setState({ lastSyncedAt: t })
+  } catch (err) {
+    setState({ error: (err as Error).message })
+  } finally {
+    setState({ running: false })
+  }
+}
+
+/** 서버 커서를 처음으로 돌려 전체를 다시 받는다. */
+export async function fullResync(): Promise<void> {
+  localStorage.removeItem(LS.cursor)
+  localStorage.removeItem(LS.seeded)
+  await syncNow()
+}
+
+let timer: ReturnType<typeof setTimeout> | undefined
+function scheduleSync(delayMs: number) {
+  clearTimeout(timer)
+  timer = setTimeout(() => void syncNow(), delayMs)
+}
+
+let started = false
+/** 앱 시작 시 한 번 호출. 시작, 화면 복귀, 온라인 복귀, 로컬 변경(2초 뒤)에 동기화한다. */
+export function startSync(): void {
+  if (started) return
+  started = true
+  getClient()
+  liveQuery(() => db.outbox.count()).subscribe((n: number) => {
+    setState({ pending: n })
+    if (n > 0) scheduleSync(2000)
+  })
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') scheduleSync(0)
+  })
+  window.addEventListener('online', () => scheduleSync(0))
+  scheduleSync(0)
+}

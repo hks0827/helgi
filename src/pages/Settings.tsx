@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { downloadBackup, importBackup, mergeBackup } from '../lib/backup.ts'
+import { describePlan } from '../lib/format.ts'
 import { isPersisted, requestPersistentStorage } from '../lib/storage.ts'
+import { SyncSection } from '../components/SyncSection.tsx'
 
 export function Settings() {
   const [persisted, setPersisted] = useState<boolean | null>(null)
@@ -17,7 +19,7 @@ export function Settings() {
       <section className="space-y-2 rounded-xl bg-slate-900 p-4">
         <h2 className="font-semibold">데이터 보존</h2>
         <p className="text-sm text-slate-400">
-          기록은 이 기기의 브라우저 저장소에만 있습니다. 홈 화면에 추가해서 쓰고, 가끔 백업 파일을 내려받아 두세요.
+          기록은 이 기기의 브라우저 저장소에 저장됩니다. 클라우드 동기화를 켜지 않았다면 가끔 백업 파일을 내려받아 두세요.
         </p>
         <p className="text-sm">
           영구 저장: {persisted === null ? '확인 불가' : persisted ? '허용됨' : '허용 안 됨'}
@@ -28,6 +30,8 @@ export function Settings() {
           )}
         </p>
       </section>
+
+      <SyncSection />
 
       <section className="space-y-2 rounded-xl bg-slate-900 p-4">
         <h2 className="font-semibold">백업</h2>
@@ -47,8 +51,7 @@ export function Settings() {
             e.target.value = ''
             if (!file) return
             try {
-              const { sessions } = await mergeBackup(await file.text())
-              window.alert(`운동 기록 ${sessions}개를 추가했습니다.`)
+              window.alert(describePlan(await mergeBackup(await file.text())))
             } catch (err) {
               window.alert((err as Error).message)
             }
