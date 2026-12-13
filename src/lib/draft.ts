@@ -230,10 +230,17 @@ export function draftToDataset(draft: Draft, current: Dataset, newId: () => stri
 export function planImport(text: string, current: Dataset): MergePlan {
   let value: unknown
   try {
-    value = JSON.parse(text)
-  } catch {
-    throw new Error('JSON 형식이 아닙니다.')
+    value = JSON.parse(stripCodeFence(text))
+  } catch (err) {
+    throw new Error(`JSON 형식이 올바르지 않습니다. 복사가 중간에 끊기지 않았는지 확인하세요.\n(${(err as Error).message})`)
   }
   const incoming = isDraft(value) ? draftToDataset(value, current) : backupToDataset(value)
   return planMerge(current, incoming)
+}
+
+/** 채팅에서 복사할 때 함께 딸려 오는 ```json ... ``` 코드 블록 표시를 걷어낸다. */
+function stripCodeFence(text: string): string {
+  const t = text.trim()
+  const m = /^```[a-zA-Z]*\s*\n([\s\S]*?)\n?```$/.exec(t)
+  return m ? m[1] : t
 }
