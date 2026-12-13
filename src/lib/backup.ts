@@ -51,7 +51,12 @@ export async function importBackup(text: string): Promise<void> {
  * 세션, 종목, 세트는 id가 이미 있으면 건너뛴다(같은 파일을 두 번 가져와도 중복되지 않는다).
  */
 export async function mergeBackup(text: string): Promise<{ sessions: number }> {
-  const parsed = JSON.parse(text) as Partial<Backup>
+  let parsed: Partial<Backup>
+  try {
+    parsed = JSON.parse(stripCodeFence(text)) as Partial<Backup>
+  } catch (err) {
+    throw new Error(`JSON 형식이 올바르지 않습니다. 복사가 중간에 끊기지 않았는지 확인하세요.\n(${(err as Error).message})`)
+  }
   if (parsed.app !== 'helgi' || parsed.version !== 1 || !parsed.data) {
     throw new Error('헬기 백업 파일이 아닙니다.')
   }
@@ -115,4 +120,11 @@ export async function mergeBackup(text: string): Promise<{ sessions: number }> {
     }
   })
   return { sessions: added }
+}
+
+/** 채팅에서 복사할 때 함께 딸려 오는 ```json ... ``` 코드 블록 표시를 걷어낸다. */
+function stripCodeFence(text: string): string {
+  const t = text.trim()
+  const m = /^```[a-zA-Z]*\s*\n([\s\S]*?)\n?```$/.exec(t)
+  return m ? m[1] : t
 }
