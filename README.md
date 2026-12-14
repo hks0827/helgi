@@ -34,3 +34,7 @@ npm run lint
 - Session: 한 번의 운동(날짜, 시간대, 헬스장, 부위)
 - Entry: 세션 안의 종목 한 줄(대기, 완료, 중단, 생략)
 - SetRecord: 세트 하나. 무게는 기록 당시 단위(kg 또는 lb) 그대로 저장하고 서로 환산하지 않는다
+
+## 코치 에이전트
+
+`.claude/agents/helgi-coach.md`는 운동 기록을 읽고 다음 세션 처방, 점진적 과부하, 통증 대응을 제안하는 Claude Code 서브에이전트다. 판단 근거는 `docs/coach/knowledge.md`(출처와 근거 등급이 달린 지식 베이스)에 있고, 앱에 아직 없는 체감·인바디 정보는 `docs/coach/checkin-template.md` 형식으로 넘긴다. 저장소에서 Claude Code를 열고 "helgi-coach로 이 백업 JSON 봐줘"처럼 요청하면 된다.
