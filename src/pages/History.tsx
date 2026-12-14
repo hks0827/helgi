@@ -10,9 +10,12 @@ export function History() {
   const [part, setPart] = useState<BodyPart | null>(null)
   const data = useLiveQuery(async () => {
     const gyms = await db.gyms.orderBy('order').toArray()
-    const sessions = await db.sessions.orderBy('startedAt').reverse().toArray()
-    const counts = await Promise.all(sessions.map((s) => db.entries.where('sessionId').equals(s.id).count()))
-    return { gyms, sessions: sessions.map((s, i) => ({ s, count: counts[i] })) }
+    // 역순 정렬이나 키 순회는 커서로 한 행씩 넘겨 느리다. 테이블을 한 번에 읽어(getAll) 메모리에서 정렬하고 센다.
+    const [sessions, entries] = await Promise.all([db.sessions.toArray(), db.entries.toArray()])
+    sessions.sort((a, b) => b.startedAt - a.startedAt)
+    const counts = new Map<string, number>()
+    for (const e of entries) counts.set(e.sessionId, (counts.get(e.sessionId) ?? 0) + 1)
+    return { gyms, sessions: sessions.map((s) => ({ s, count: counts.get(s.id) ?? 0 })) }
   })
   if (!data) return null
   const gymName = (id: string) => data.gyms.find((g) => g.id === id)?.name ?? ''
