@@ -11,6 +11,7 @@
    - 날짜가 없으면 기록을 올린 날(한국 시간), 시간대가 없으면 올린 시각 기준(15시 전 점심, 이후 저녁).
    - 기존 기구는 catalog의 단위를 따른다. 새 기구는 표기로 정한다("4번핀"은 pin, "kg"/"lb"는 그 단위, "단계, 분"은 cardio, 횟수만 있으면 bodyweight).
    - 헬스장이 텍스트에 없고 기구 구성으로도 추정할 수 없을 때만 묻는다.
+   - 텍스트에 수면, 피로, 근육통, 통증 점수가 있으면 세션의 `checkin`에, 인바디 수치가 있으면 최상위 `inbody`에 넣는다. 없는 값은 채우지 않는다.
 3. `npm run helgi -- import 초안.json --dry-run`으로 새로 생길 헬스장과 기구, 건너뛸 기록을 확인한 뒤 `--dry-run` 없이 넣는다.
 4. 결과(추가된 기록, 새 기구, 기본값으로 채운 항목)를 사용자에게 짧게 알린다. 앱은 열 때 자동으로 받아온다.
 
@@ -19,4 +20,4 @@
 ## 클라우드 접속
 
 `scripts/helgi.ts`는 `HELGI_SUPABASE_URL`, `HELGI_SUPABASE_KEY`, `HELGI_EMAIL`, `HELGI_PASSWORD` 환경 변수(또는 `.env.local`)가 필요하다.
-앱과 같은 계정으로 로그인하므로 RLS가 적용된다. 분석용 SQL 뷰는 `supabase/schema.sql`의 `helgi_log`(세트 단위 기록), `helgi_catalog`.
+앱과 같은 계정으로 로그인하므로 RLS가 적용된다. 분석용 SQL 뷰는 `supabase/schema.sql`의 `helgi_log`(세트 단위 기록), `helgi_catalog`, `helgi_checkins`(체감), `helgi_inbody`(체성분).

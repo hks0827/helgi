@@ -75,6 +75,46 @@
 세트(`sets[]`): `weight`+`unit`(kg/lb), `pin`, `level`, `minutes`, `reps`, `side`(`both` 기본, 한쪽씩 동작은 `each`), `count`(같은 세트 반복 수).
 "40kg 15개 5세트"는 `{ "weight": 40, "reps": 15, "count": 5 }`, 세트마다 다르면 줄을 나눈다.
 
+## 체감과 인바디
+
+세션에 `checkin`을 붙이면 그 운동의 체감 기록이 함께 들어간다. 모든 값은 선택이다.
+
+```json
+{
+  "date": "2026-12-15", "slot": "lunch", "gym": "회사", "entries": [ ... ],
+  "checkin": {
+    "condition": 4, "sleep": 6.5, "fatigue": 3, "soreness": 2, "sorenessAreas": ["가슴"],
+    "pains": [{ "area": "무릎", "score": 4 }],
+    "note": "전날 야근"
+  }
+}
+```
+
+| 필드 | 설명 |
+| --- | --- |
+| condition | 컨디션 1(매우 나쁨)~5(매우 좋음) |
+| sleep | 지난밤 수면 시간 |
+| fatigue | 피로도 1(매우 개운)~5(매우 피곤) |
+| soreness, sorenessAreas | 운동 전 근육통 1(없음)~5(심함)과 부위 |
+| pains | `{ area, score(0~10), nextDay?(better/same/worse), nextDayScore? }` |
+
+인바디는 최상위 `inbody` 배열로 넣는다. 세션 없이 인바디만 넣어도 된다. 같은 날짜의 측정이 이미 있으면 건너뛴다.
+
+```json
+{
+  "app": "helgi-draft",
+  "inbody": [
+    {
+      "date": "2026-12-15", "weight": 74.2, "muscle": 34.1, "fatKg": 14.5, "fatPct": 19.5,
+      "segments": { "leftArm": 3.6, "rightArm": 3.7, "trunk": 26.0, "leftLeg": 9.1, "rightLeg": 9.2 },
+      "conditions": ["아침 공복", "화장실 후"]
+    }
+  ]
+}
+```
+
+`muscle`은 골격근량, `segments`는 부위별 근육량(kg)이다. 측정 조건은 `아침 공복, 화장실 후, 운동 전, 전날 음주, 식후, 운동 후` 중에서 쓴다.
+
 ## 기구만 등록하기
 
 기록 없이 헬스장 기구만 만들 수도 있다.

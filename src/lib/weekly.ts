@@ -1,4 +1,5 @@
-import { db, type BodyPart, type Entry } from '../db.ts'
+import { db, type BodyPart, type Entry, type InBody } from '../db.ts'
+import { summarizeFeel, type WeekFeel } from './body.ts'
 import { parseDateStr, toDateStr } from './dates.ts'
 import { compare, isStalled, nextTarget, type Performance, type ProgressStatus, type Target } from './progression.ts'
 import { contributionOf, MUSCLES, type Contribution, type Muscle } from './muscles.ts'
@@ -52,6 +53,10 @@ export interface WeeklyReview {
   guessed: { name: string; part: BodyPart; c: Contribution }[]
   pains: { name: string; painArea: string; date: string; note?: string }[]
   rirMissing: number
+  /** 이번 주 운동에 남긴 체감 기록 요약 */
+  feel: WeekFeel
+  /** 이번 주 마지막 체성분 측정과 그 직전 측정 */
+  inbody?: { cur: InBody; prev?: InBody }
 }
 
 const RANK: Record<ProgressStatus, number> = { pain: 0, down: 1, same: 2, 'reps-up': 3, 'load-up': 4, new: 5 }
@@ -148,10 +153,17 @@ export async function buildWeeklyReview(weekStart: string): Promise<WeeklyReview
     return { ...v, sessions: sessionIds.size, sources: v.sources.sort((a, b) => b.share - a.share || b.sets - a.sets) }
   })
 
+  const checkins = (await db.checkins.bulkGet(sessions.map((s) => s.id))).filter((c) => !!c)
+  const measured = (await db.inbody.where('date').belowOrEqual(weekEnd).toArray()).sort((a, b) => a.date.localeCompare(b.date))
+  const cur = measured[measured.length - 1]
+  const inbody = cur && cur.date >= weekStart ? { cur, prev: measured[measured.length - 2] } : undefined
+
   return {
     weekStart,
     weekEnd,
     sessionCount: sessions.length,
+    feel: summarizeFeel(checkins),
+    inbody,
     exercises,
     overloadRate: comparableList.length > 0 ? progressed / comparableList.length : undefined,
     comparable: comparableList.length,

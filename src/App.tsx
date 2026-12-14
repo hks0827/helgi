@@ -8,6 +8,7 @@ import { History } from './pages/History.tsx'
 import { ExerciseHistory } from './pages/ExerciseHistory.tsx'
 import { Settings } from './pages/Settings.tsx'
 import { Weekly } from './pages/Weekly.tsx'
+import { Body } from './pages/Body.tsx'
 
 function Nav() {
   const cls = ({ isActive }: { isActive: boolean }) =>
@@ -47,6 +48,7 @@ export default function App() {
           <Route path="/exercise/:id" element={<ExerciseHistory />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/weekly" element={<Weekly />} />
+          <Route path="/body" element={<Body />} />
         </Routes>
       </main>
       <Nav />

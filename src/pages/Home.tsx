@@ -6,6 +6,7 @@ import { Chips } from '../components/Chips.tsx'
 import { Sheet } from '../components/Sheet.tsx'
 import { SLOT_LABEL, inferSlot, monthDay, toDateStr, weekdayKo } from '../lib/dates.ts'
 import { getOpenSession, startSession, suggestGym } from '../lib/records.ts'
+import { answerPainFollowUp, pendingPainFollowUps } from '../lib/body.ts'
 
 export function Home() {
   const navigate = useNavigate()
@@ -41,6 +42,8 @@ export function Home() {
         </p>
         <h1 className="text-2xl font-bold">오늘 어디서 운동하나요?</h1>
       </header>
+
+      <PainFollowUps today={today} />
 
       {data.open && (
         <Link to={`/session/${data.open.id}`} className="block rounded-2xl bg-emerald-500 p-4 text-slate-950">
@@ -118,5 +121,39 @@ export function Home() {
         </div>
       </Sheet>
     </div>
+  )
+}
+
+/** 전날 운동에서 남긴 통증의 다음 날 아침 상태를 한 번 눌러 기록한다(K10.2). */
+function PainFollowUps({ today }: { today: string }) {
+  const items = useLiveQuery(() => pendingPainFollowUps(today), [today])
+  if (!items?.length) return null
+  return (
+    <section className="space-y-2">
+      {items.map(({ checkin, pain, index }) => (
+        <div key={`${checkin.id}:${index}`} className="space-y-2 rounded-2xl bg-amber-500/15 p-4">
+          <p className="text-sm text-amber-200">
+            {monthDay(checkin.date)} {pain.area} 통증 {pain.score}/10. 오늘은 어떤가요?
+          </p>
+          <div className="flex gap-2">
+            {(
+              [
+                ['better', '나아짐'],
+                ['same', '같음'],
+                ['worse', '나빠짐'],
+              ] as const
+            ).map(([v, label]) => (
+              <button
+                key={v}
+                className="h-10 flex-1 rounded-lg bg-slate-800 text-sm"
+                onClick={() => answerPainFollowUp(checkin.id, index, v)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+    </section>
   )
 }

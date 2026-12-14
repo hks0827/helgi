@@ -1,9 +1,10 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { monthDay, toDateStr } from '../lib/dates.ts'
-import { summaryShort } from '../lib/format.ts'
+import { inbodyLine, summaryShort } from '../lib/format.ts'
 import { STATUS_LABEL, targetLabel, type ProgressStatus } from '../lib/progression.ts'
-import { addDays, buildWeeklyReview, weekStartOf } from '../lib/weekly.ts'
+import { addDays, buildWeeklyReview, weekStartOf, type WeeklyReview } from '../lib/weekly.ts'
 
 const STATUS_CLS: Record<ProgressStatus, string> = {
   'load-up': 'text-emerald-400',
@@ -142,6 +143,66 @@ export function Weekly() {
           </section>
         </>
       )}
+
+      {review && <BodySection review={review} />}
     </div>
+  )
+}
+
+const NEXT_DAY = { better: '다음 날 나아짐', same: '다음 날 같음', worse: '다음 날 나빠짐' } as const
+
+/** 이번 주 체감 기록 요약과 체성분 변화. 해석은 일요일 코치 점검이 한다(K9, K10.2, K11). */
+function BodySection({ review }: { review: WeeklyReview }) {
+  const f = review.feel
+  const stats = [
+    f.sleepAvg != null && `수면 평균 ${fmt(f.sleepAvg)}시간(최소 ${fmt(f.sleepMin!)})`,
+    f.fatigueAvg != null && `피로 ${fmt(f.fatigueAvg)}/5`,
+    f.sorenessAvg != null && `근육통 ${fmt(f.sorenessAvg)}/5`,
+    f.conditionAvg != null && `컨디션 ${fmt(f.conditionAvg)}/5`,
+  ].filter(Boolean)
+  const ib = review.inbody
+  const delta = (k: 'weightKg' | 'skeletalMuscleKg' | 'bodyFatPct', label: string, unit: string) => {
+    const a = ib?.cur[k]
+    const b = ib?.prev?.[k]
+    if (a == null || b == null) return null
+    const d = Math.round((a - b) * 10) / 10
+    return `${label} ${d > 0 ? '+' : ''}${fmt(d)}${unit}`
+  }
+  const deltas = ib ? [delta('weightKg', '체중', 'kg'), delta('skeletalMuscleKg', '골격근', 'kg'), delta('bodyFatPct', '체지방률', '%p')].filter(Boolean) : []
+
+  return (
+    <section className="space-y-2">
+      <div className="flex items-baseline justify-between">
+        <h2 className="font-semibold">체감 · 체성분</h2>
+        <Link to="/body" className="text-sm text-slate-400">
+          인바디 기록
+        </Link>
+      </div>
+      <div className="space-y-2 rounded-xl bg-slate-900 p-3 text-sm">
+        {f.recorded > 0 ? (
+          <>
+            <p className="text-slate-300">
+              운동 {review.sessionCount}회 중 {f.recorded}회 기록{stats.length ? ` · ${stats.join(', ')}` : ''}
+            </p>
+            {f.pains.map((p, i) => (
+              <p key={i} className="text-amber-300">
+                {monthDay(p.date)} {p.area} 통증 {p.score}/10
+                {p.nextDay ? ` · ${NEXT_DAY[p.nextDay]}${p.nextDayScore != null ? ` ${p.nextDayScore}/10` : ''}` : ''}
+              </p>
+            ))}
+          </>
+        ) : (
+          <p className="text-slate-400">이번 주 체감 기록이 없습니다. 운동을 끝낸 요약 화면에서 수면, 피로, 통증을 남길 수 있습니다.</p>
+        )}
+        {ib ? (
+          <p className="text-slate-300">
+            {monthDay(ib.cur.date)} 인바디: {inbodyLine({ ...ib.cur, segments: undefined, conditions: undefined, note: undefined })}
+            {deltas.length > 0 && <span className="text-slate-400"> (직전 {monthDay(ib.prev!.date)} 대비 {deltas.join(', ')})</span>}
+          </p>
+        ) : (
+          <p className="text-slate-500">이번 주 인바디 측정이 없습니다.</p>
+        )}
+      </div>
+    </section>
   )
 }

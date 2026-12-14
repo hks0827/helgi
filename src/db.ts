@@ -1,4 +1,5 @@
 import Dexie, { type DBCoreMutateRequest, type EntityTable } from 'dexie'
+import type { Segment } from './lib/segments.ts'
 
 /**
  * 기구의 단위. SetRecord의 어떤 필드를 쓰는지 결정한다.
@@ -24,6 +25,9 @@ export const BODY_PARTS = ['가슴', '등', '어깨', '하체', '팔', '복근',
 export type BodyPart = (typeof BODY_PARTS)[number]
 
 export const PAIN_AREAS = ['무릎', '허리', '어깨', '손목', '팔꿈치', '목', '발목', '기타'] as const
+
+/** 1~5 척도. 피로도와 근육통은 1이 가장 좋고, 컨디션은 5가 가장 좋다. */
+export type Scale5 = 1 | 2 | 3 | 4 | 5
 
 export interface Timestamps {
   createdAt: number
@@ -98,8 +102,57 @@ export interface SetRecord {
   side: Side
 }
 
+/** 통증 하나. 운동 중 강도와, 통증이 있던 다음 날 아침의 변화(K10.2) */
+export interface PainNote {
+  area: string
+  /** 0~10. 운동 중(또는 직후) 가장 심했을 때 */
+  score: number
+  /** 다음 날 아침 상태. 묻기 전에는 없음 */
+  nextDay?: 'better' | 'same' | 'worse'
+  /** 다음 날 아침 통증 0~10 */
+  nextDayScore?: number
+}
+
+/**
+ * 운동 한 번에 붙는 체감 기록(코치 K15의 수면, 피로, 근육통, 통증). 세션과 1:1이며 id는 세션 id와 같다.
+ * 모든 값은 선택 입력이다. 기록하지 않은 값은 코치가 "모름"으로 처리한다(K1.4).
+ */
+export interface Checkin extends Timestamps {
+  id: string
+  sessionId: string
+  /** 세션 날짜(YYYY-MM-DD). 조회용 */
+  date: string
+  /** 전반 컨디션 1(매우 나쁨)~5(매우 좋음) */
+  condition?: Scale5
+  /** 지난밤 수면 시간 */
+  sleepHours?: number
+  /** 오늘 피로도 1(매우 개운)~5(매우 피곤) */
+  fatigue?: Scale5
+  /** 운동 전 근육통 1(없음)~5(심함) */
+  soreness?: Scale5
+  sorenessAreas?: string[]
+  pains: PainNote[]
+  note?: string
+}
+
+/** 체성분 측정 한 번(인바디 등). 값은 모두 kg 또는 %이며 측정한 것만 넣는다. */
+export interface InBody extends Timestamps {
+  id: string
+  /** YYYY-MM-DD */
+  date: string
+  weightKg?: number
+  skeletalMuscleKg?: number
+  bodyFatKg?: number
+  bodyFatPct?: number
+  /** 부위별 근육량(kg) */
+  segments?: Partial<Record<Segment, number>>
+  /** 측정 조건(아침 공복 등). 비교 가능성 판단에 쓴다(K11) */
+  conditions?: string[]
+  note?: string
+}
+
 /** 클라우드와 동기화하는 테이블. 순서는 의미 없다. */
-export const SYNCED_TABLES = ['gyms', 'exercises', 'equipment', 'sessions', 'entries', 'sets'] as const
+export const SYNCED_TABLES = ['gyms', 'exercises', 'equipment', 'sessions', 'entries', 'sets', 'checkins', 'inbody'] as const
 export type SyncedTable = (typeof SYNCED_TABLES)[number]
 const isSynced = (name: string): name is SyncedTable => (SYNCED_TABLES as readonly string[]).includes(name)
 
@@ -119,6 +172,8 @@ class HelgiDB extends Dexie {
   sessions!: EntityTable<Session, 'id'>
   entries!: EntityTable<Entry, 'id'>
   sets!: EntityTable<SetRecord, 'id'>
+  checkins!: EntityTable<Checkin, 'id'>
+  inbody!: EntityTable<InBody, 'id'>
   outbox!: EntityTable<OutboxItem, 'key'>
 
   constructor() {
@@ -132,6 +187,8 @@ class HelgiDB extends Dexie {
       sets: 'id, entryId',
     })
     this.version(2).stores({ outbox: 'key, at' })
+    // v3: 체감 기록과 체성분. 새 테이블만 더하므로 기존 데이터 변환(upgrade)은 없다.
+    this.version(3).stores({ checkins: 'id, date, sessionId', inbody: 'id, date' })
     this.use(outboxMiddleware)
   }
 }
