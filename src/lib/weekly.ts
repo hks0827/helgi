@@ -2,6 +2,7 @@ import { db, type BodyPart, type Entry } from '../db.ts'
 import { parseDateStr, toDateStr } from './dates.ts'
 import { toDraft } from './format.ts'
 import { compare, isStalled, nextTarget, type Performance, type ProgressStatus, type Target } from './progression.ts'
+import { contributionOf, MUSCLES, type Contribution, type Muscle } from './muscles.ts'
 import { resolveEquipment, setsOf, type ResolvedEquipment } from './records.ts'
 
 /** 그 날짜가 속한 주의 월요일(YYYY-MM-DD, 로컬) */
@@ -62,10 +63,14 @@ export interface ExerciseReview {
   target?: Target
 }
 
-export interface PartVolume {
-  part: BodyPart
+export interface MuscleVolume {
+  muscle: Muscle
+  /** 분수 집계(주동 1, 보조 0.5) */
   sets: number
+  /** 주동근으로 수행한 세트 */
+  direct: number
   sessions: number
+  sources: { name: string; sets: number; share: number }[]
 }
 
 export interface WeeklyReview {
@@ -76,7 +81,9 @@ export interface WeeklyReview {
   /** 증량 또는 반복 증가 비율(비교 가능한 종목 기준, 0~1). 비교 대상이 없으면 undefined */
   overloadRate?: number
   comparable: number
-  volume: PartVolume[]
+  volume: MuscleVolume[]
+  /** 이름 규칙에 없어 부위로 추정한 종목 */
+  guessed: { name: string; part: BodyPart; c: Contribution }[]
   pains: { name: string; painArea: string; date: string; note?: string }[]
   rirMissing: number
 }
@@ -90,8 +97,8 @@ export async function buildWeeklyReview(weekStart: string): Promise<WeeklyReview
   const gyms = new Map((await db.gyms.toArray()).map((g) => [g.id, g.name]))
 
   const byEquipment = new Map<string, true>()
-  const partSets = new Map<BodyPart, number>()
-  const partSessions = new Map<BodyPart, Set<string>>()
+  const vol = new Map<Muscle, MuscleVolume & { sessionIds: Set<string> }>()
+  const guessed = new Map<string, { name: string; part: BodyPart; c: Contribution }>()
   const pains: WeeklyReview['pains'] = []
   let rirMissing = 0
 
@@ -103,10 +110,19 @@ export async function buildWeeklyReview(weekStart: string): Promise<WeeklyReview
       byEquipment.set(e.equipmentId, true)
       const part = eq.exercise.bodyPart
       if (eq.loadType !== 'cardio') {
-        const n = await db.sets.where('entryId').equals(e.id).count()
-        partSets.set(part, (partSets.get(part) ?? 0) + n)
-        if (!partSessions.has(part)) partSessions.set(part, new Set())
-        partSessions.get(part)!.add(s.id)
+        const n = (await db.sets.where('entryId').equals(e.id).toArray()).filter((x) => (x.reps ?? 0) > 0).length
+        const { c, guessed: g } = contributionOf(eq.name, part)
+        if (g) guessed.set(eq.name, { name: eq.name, part, c })
+        for (const [m, share] of Object.entries(c) as [Muscle, number][]) {
+          let v = vol.get(m)
+          if (!v) vol.set(m, (v = { muscle: m, sets: 0, direct: 0, sessions: 0, sources: [], sessionIds: new Set() }))
+          v.sets += n * share
+          if (share === 1) v.direct += n
+          v.sessionIds.add(s.id)
+          const src = v.sources.find((x) => x.name === eq.name && x.share === share)
+          if (src) src.sets += n
+          else v.sources.push({ name: eq.name, sets: n, share })
+        }
         if (e.status === 'done' && e.rir == null) rirMissing++
       }
       if (e.painArea) pains.push({ name: eq.name, painArea: e.painArea, date: s.date, note: e.note })
@@ -140,7 +156,10 @@ export async function buildWeeklyReview(weekStart: string): Promise<WeeklyReview
 
   const comparableList = exercises.filter((x) => x.status !== 'new')
   const progressed = comparableList.filter((x) => x.status === 'load-up' || x.status === 'reps-up').length
-  const volume: PartVolume[] = [...partSets.entries()].map(([part, sets]) => ({ part, sets, sessions: partSessions.get(part)?.size ?? 0 }))
+  const volume: MuscleVolume[] = MUSCLES.filter((m) => vol.has(m)).map((m) => {
+    const { sessionIds, ...v } = vol.get(m)!
+    return { ...v, sessions: sessionIds.size, sources: v.sources.sort((a, b) => b.share - a.share || b.sets - a.sets) }
+  })
 
   return {
     weekStart,
@@ -150,6 +169,7 @@ export async function buildWeeklyReview(weekStart: string): Promise<WeeklyReview
     overloadRate: comparableList.length > 0 ? progressed / comparableList.length : undefined,
     comparable: comparableList.length,
     volume,
+    guessed: [...guessed.values()],
     pains,
     rirMissing,
   }

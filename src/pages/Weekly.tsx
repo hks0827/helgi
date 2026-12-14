@@ -23,6 +23,8 @@ function volumeNote(sets: number, sessions: number): string | null {
   return notes.length ? notes.join(', ') : null
 }
 
+const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1))
+
 export function Weekly() {
   const [weekStart, setWeekStart] = useState(() => weekStartOf(toDateStr()))
   const review = useLiveQuery(() => buildWeeklyReview(weekStart), [weekStart])
@@ -94,21 +96,49 @@ export function Weekly() {
           </section>
 
           <section className="space-y-2">
-            <h2 className="font-semibold">부위별 주간 세트</h2>
+            <h2 className="font-semibold">근육별 주간 세트</h2>
             <ul className="divide-y divide-slate-800 rounded-xl bg-slate-900">
               {review.volume.map((v) => {
                 const note = volumeNote(v.sets, v.sessions)
                 return (
-                  <li key={v.part} className="flex justify-between p-3 text-sm">
-                    <span>{v.part}</span>
-                    <span className={note ? 'text-amber-300' : 'text-slate-300'}>
-                      {v.sets}세트 · 주 {v.sessions}회{note ? ` · ${note}` : ''}
-                    </span>
+                  <li key={v.muscle} className="p-3 text-sm">
+                    <details>
+                      <summary className="flex cursor-pointer justify-between">
+                        <span>{v.muscle}</span>
+                        <span className={note ? 'text-amber-300' : 'text-slate-300'}>
+                          {fmt(v.sets)}세트 · 주 {v.sessions}회{note ? ` · ${note}` : ''}
+                        </span>
+                      </summary>
+                      <ul className="mt-2 space-y-0.5 text-xs text-slate-400">
+                        {v.sources.map((src) => (
+                          <li key={src.name + src.share} className="flex justify-between">
+                            <span>
+                              {src.name} {src.share === 1 ? '(주동)' : '(보조)'}
+                            </span>
+                            <span>
+                              {src.sets}세트 x {src.share} = {fmt(src.sets * src.share)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
                   </li>
                 )
               })}
             </ul>
-            <p className="text-xs text-slate-500">기준: 근육당 주 10~20세트, 주 2회 이상. 부위 단위라 실제 근육별 세트와는 다를 수 있습니다.</p>
+            <div className="space-y-1 text-xs text-slate-500">
+              <p>
+                집계 방식: 종목 이름으로 근육을 추정해 주동근은 1세트, 보조근은 0.5세트로 셉니다(예: 숄더 프레스는 전면 삼각근 1, 측면 삼각근과
+                삼두 0.5). 근육을 누르면 어떤 종목에서 몇 세트가 왔는지 보입니다.
+              </p>
+              <p>
+                기준: 근육당 주 10~20세트, 주 2회 이상. 20세트 이상은 해롭다는 뜻이 아니라 추가 이득이 작고 불확실하다는 뜻입니다. 실패에 가까운 세트(RIR
+                0~4)만 기준에 맞는 세트이므로, RIR이 없으면 실제 유효 세트는 이보다 적을 수 있습니다.
+              </p>
+              {review.guessed.length > 0 && (
+                <p>이름으로 근육을 알 수 없어 부위로 센 종목: {review.guessed.map((g) => `${g.name}(${g.part})`).join(', ')}</p>
+              )}
+            </div>
           </section>
         </>
       )}
