@@ -12,6 +12,8 @@ export function SyncSection() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
+  // 배포 빌드에 Supabase 주소와 publishable key가 들어 있으면 입력 칸을 숨긴다.
+  const builtIn = !!(import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_KEY)
   const input = 'h-11 w-full rounded-lg bg-slate-800 px-3 text-sm'
   const btn = 'h-11 w-full rounded-lg bg-slate-800 disabled:opacity-50'
 
@@ -54,33 +56,56 @@ export function SyncSection() {
             Supabase에 기록을 올려 두면 기기를 바꿔도 남고, Claude가 기록을 읽고 넣을 수 있습니다. 처음 로그인하면 이 기기의
             기존 기록이 모두 올라갑니다.
           </p>
-          <input className={input} placeholder="Project URL (https://xxxx.supabase.co)" value={url} onChange={(e) => setUrl(e.target.value)} />
-          <input className={input} placeholder="Publishable key (sb_publishable_...)" value={key} onChange={(e) => setKey(e.target.value)} />
-          <input className={input} type="email" autoComplete="username" placeholder="이메일" value={email} onChange={(e) => setEmail(e.target.value)} />
-          <input
-            className={input}
-            type="password"
-            autoComplete="current-password"
-            placeholder="비밀번호"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-          {s.error && <p className="text-sm text-rose-400">{s.error}</p>}
-          <button
-            className="h-11 w-full rounded-lg bg-emerald-600 font-semibold disabled:opacity-50"
-            disabled={busy || !url || !key || !email || !password}
-            onClick={() =>
-              run(async () => {
-                setConfig({ url, key })
+          <form
+            className="space-y-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              // 자동 완성(iOS 키체인 등)은 onChange 없이 값을 채우기도 해서, 제출 시점의 실제 입력값을 읽는다.
+              const f = new FormData(e.currentTarget)
+              const v = (k: string) => String(f.get(k) ?? '').trim()
+              const next = { url: v('url') || url, key: v('key') || key, email: v('email'), password: String(f.get('password') ?? '') }
+              if (!next.url || !next.key || !next.email || !next.password) {
+                window.alert('URL, key, 이메일, 비밀번호를 모두 입력하세요.')
+                return
+              }
+              void run(async () => {
+                setConfig({ url: next.url, key: next.key })
                 startSync()
-                await signIn(email, password)
+                await signIn(next.email, next.password)
                 await syncNow()
                 setPassword('')
               })
-            }
+            }}
           >
-            로그인하고 동기화 시작
-          </button>
+            {!builtIn && (
+              <>
+                <input className={input} name="url" placeholder="Project URL (https://xxxx.supabase.co)" value={url} onChange={(e) => setUrl(e.target.value)} />
+                <input className={input} name="key" placeholder="Publishable key (sb_publishable_...)" value={key} onChange={(e) => setKey(e.target.value)} />
+              </>
+            )}
+            <input
+              className={input}
+              name="email"
+              type="email"
+              autoComplete="username"
+              placeholder="이메일"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+            <input
+              className={input}
+              name="password"
+              type="password"
+              autoComplete="current-password"
+              placeholder="비밀번호"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            {s.error && <p className="text-sm text-rose-400">{s.error}</p>}
+            <button type="submit" className="h-11 w-full rounded-lg bg-emerald-600 font-semibold disabled:opacity-50" disabled={busy}>
+              {busy ? '로그인 중...' : '로그인하고 동기화 시작'}
+            </button>
+          </form>
         </>
       )}
     </section>
