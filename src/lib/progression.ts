@@ -1,4 +1,4 @@
-import type { LoadType } from '../db.ts'
+import type { CoachTarget, LoadType } from '../db.ts'
 import { isWeight, type SetDraft } from './format.ts'
 
 /**
@@ -127,6 +127,8 @@ export interface Target {
   /** 사람이 읽는 이유 */
   reason: string
   rules: string[]
+  /** rule: 앱 규칙(이중 진행)으로 계산, coach: 주간 점검에서 코치가 정함 */
+  source?: 'rule' | 'coach'
 }
 
 /**
@@ -203,6 +205,24 @@ export function nextTarget(last: Performance, loadType: LoadType, step: number, 
 }
 
 /** "30kg x 13회 x 5세트 (RIR 0~2)" */
+/** 코치가 정한 목표를 화면용 Target으로 바꾼다. RIR 범위가 없으면 종목 기본값을 쓴다. */
+export function fromCoach(ct: CoachTarget, loadType: LoadType, exerciseName: string): Target {
+  const base = repRangeFor(exerciseName)
+  const range = { ...base, rirMin: ct.rirMin ?? base.rirMin, rirMax: ct.rirMax ?? base.rirMax }
+  const unit = isWeight(loadType) ? loadType : loadType === 'pin' ? '번핀' : undefined
+  return {
+    action: 'reps',
+    load: ct.load ?? 0,
+    unit,
+    reps: ct.reps,
+    sets: ct.sets,
+    range,
+    reason: ct.reason,
+    rules: ct.rules ?? [],
+    source: 'coach',
+  }
+}
+
 export function targetLabel(t: Target): string {
   if (t.action === 'none') return ''
   const load = t.unit === '번핀' ? `${t.load}번핀` : t.unit ? `${t.load}${t.unit}` : ''

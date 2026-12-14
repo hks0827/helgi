@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "helgi": "node scripts/helgi.ts"
+    "helgi": "NODE_USE_ENV_PROXY=1 node --disable-warning=UNDICI-EHPA scripts/helgi.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
@@ -24,6 +24,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "fake-indexeddb": "^6.2.9",
     "oxlint": "^1.94.0",
     "tailwindcss": "^4.3.5",
     "typescript": "~7.0.2",

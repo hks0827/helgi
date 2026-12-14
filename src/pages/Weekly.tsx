@@ -90,7 +90,12 @@ export function Weekly() {
                     {monthDay(x.cur.date)} {summaryShort(x.cur.sets, x.eq.loadType)}
                     {x.cur.rir != null && ` (RIR ${x.cur.rir})`}
                   </p>
-                  {x.target && <p className="mt-1 text-sm text-emerald-300">다음 목표: {targetLabel(x.target)}</p>}
+                  {x.target && (
+                    <p className="mt-1 text-sm text-emerald-300">
+                      {x.target.source === 'coach' ? '코치 목표' : '다음 목표'}: {targetLabel(x.target)}
+                      {x.target.source === 'coach' && <span className="block text-xs text-emerald-300/70">{x.target.reason}</span>}
+                    </p>
+                  )}
                 </li>
               ))}
             </ul>

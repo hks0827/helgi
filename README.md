@@ -51,6 +51,9 @@ npm run helgi -- log --days 14              # 최근 기록(세션별 체감 포
 npm run helgi -- body --days 90             # 인바디와 체감 기록
 npm run helgi -- import 초안.json --dry-run  # 백업 JSON이나 기록 초안을 클라우드에 합쳐 넣기
 npm run helgi -- export backup.json
+npm run helgi -- review                     # 이번 주 주간 점검(앱 점검 탭과 같은 계산)
+npm run helgi -- targets 목표.json --dry-run  # 코치 목표 저장(docs/coach/targets-format.md)
+npm run helgi -- targets-list               # 다음 주 코치 목표
 ```
 
 ## 데이터 모델
