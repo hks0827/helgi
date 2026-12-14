@@ -1,4 +1,4 @@
-import type { Entry, Equipment, Exercise, Gym, Session, SetRecord, SyncedTable } from '../db.ts'
+import type { Checkin, Entry, Equipment, Exercise, Gym, InBody, Session, SetRecord, SyncedTable } from '../db.ts'
 
 /**
  * 기기, 클라우드, 가져오기 파일이 공유하는 데이터 묶음. 백업 JSON의 data와 같은 모양이다.
@@ -11,9 +11,11 @@ export interface Dataset {
   sessions: Session[]
   entries: Entry[]
   sets: SetRecord[]
+  checkins: Checkin[]
+  inbody: InBody[]
 }
 
-export const TABLE_NAMES: readonly SyncedTable[] = ['gyms', 'exercises', 'equipment', 'sessions', 'entries', 'sets']
+export const TABLE_NAMES: readonly SyncedTable[] = ['gyms', 'exercises', 'equipment', 'sessions', 'entries', 'sets', 'checkins', 'inbody']
 
 export interface Backup {
   app: 'helgi'
@@ -22,7 +24,16 @@ export interface Backup {
   data: Dataset
 }
 
-export const emptyDataset = (): Dataset => ({ gyms: [], exercises: [], equipment: [], sessions: [], entries: [], sets: [] })
+export const emptyDataset = (): Dataset => ({
+  gyms: [],
+  exercises: [],
+  equipment: [],
+  sessions: [],
+  entries: [],
+  sets: [],
+  checkins: [],
+  inbody: [],
+})
 
 /** 헬기 백업 JSON을 읽는다. 일부 테이블이 빠진 파일(예: 헬스장과 기구만)도 허용한다. */
 export function parseBackup(text: string): Dataset {
@@ -56,6 +67,9 @@ export interface MergePlan {
   sessions: number
   /** 같은 날짜, 시간대, 헬스장의 기록이 이미 있어 건너뛴 세션 */
   duplicates: string[]
+  /** 새로 추가되는 체감 기록과 체성분 측정 수 */
+  checkins: number
+  inbody: number
 }
 
 /**
@@ -65,6 +79,8 @@ export interface MergePlan {
  * - 기구: (헬스장, 동작)으로 맞춘다. 단위가 달라도 기존 기구를 쓴다.
  * - 세션, 종목, 세트: id가 이미 있으면 건너뛴다. 같은 파일을 두 번 가져와도 중복되지 않는다.
  * - id가 달라도 같은 날짜, 시간대, 헬스장의 세션이 이미 있으면 그 세션과 딸린 종목, 세트를 건너뛴다.
+ * - 체감 기록: 세션당 하나. 그 세션에 이미 체감 기록이 있거나 세션을 건너뛰었으면 건너뛴다.
+ * - 체성분: id가 같거나 같은 날짜의 측정이 이미 있으면 건너뛴다.
  */
 export function planMerge(current: Dataset, incoming: Dataset): MergePlan {
   const add = emptyDataset()
@@ -175,5 +191,18 @@ export function planMerge(current: Dataset, incoming: Dataset): MergePlan {
     add.sets.push(s)
   }
 
-  return { add, created, sessions: add.sessions.length, duplicates }
+  const checkinSessions = new Set(current.checkins.map((c) => c.sessionId))
+  for (const c of incoming.checkins) {
+    if (skippedSessions.has(c.sessionId) || checkinSessions.has(c.sessionId) || !sessionIds.has(c.sessionId)) continue
+    checkinSessions.add(c.sessionId)
+    add.checkins.push({ ...c, pains: c.pains ?? [] })
+  }
+  const inbodyKeys = new Set(current.inbody.flatMap((b) => [b.id, b.date]))
+  for (const b of incoming.inbody) {
+    if (inbodyKeys.has(b.id) || inbodyKeys.has(b.date)) continue
+    inbodyKeys.add(b.id).add(b.date)
+    add.inbody.push(b)
+  }
+
+  return { add, created, sessions: add.sessions.length, duplicates, checkins: add.checkins.length, inbody: add.inbody.length }
 }

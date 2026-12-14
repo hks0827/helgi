@@ -1,6 +1,6 @@
-import { db, type Entry, type Session } from '../db.ts'
+import { db, type Checkin, type Entry, type Session } from '../db.ts'
 import { SLOT_LABEL, monthDay, weekdayKo } from './dates.ts'
-import { summaryKo, toDraft, type SetDraft } from './format.ts'
+import { checkinLine, summaryKo, toDraft, type SetDraft } from './format.ts'
 import type { Target } from './progression.ts'
 import { targetFor } from './weekly.ts'
 import { getLastRecord, getRecentPain, resolveEquipment, setsOf, type LastRecord, type ResolvedEquipment } from './records.ts'
@@ -35,7 +35,7 @@ export async function loadRows(sessionId: string, withHistory: boolean): Promise
 }
 
 /** 수기 기록과 같은 형식의 텍스트 */
-export function sessionText(session: Session, gymName: string, rows: EntryRow[]): string {
+export function sessionText(session: Session, gymName: string, rows: EntryRow[], checkin?: Checkin): string {
   const head = [
     `${monthDay(session.date)} ${weekdayKo(session.date)}요일`,
     `${SLOT_LABEL[session.slot]}, ${gymName}${session.bodyParts.length ? ` ㅡ ${session.bodyParts.join(', ')}` : ''}`,
@@ -53,5 +53,6 @@ export function sessionText(session: Session, gymName: string, rows: EntryRow[])
       }
       return line
     })
-  return [...head, ...lines].join('\n')
+  const feel = checkin ? checkinLine(checkin) : ''
+  return [...head, ...lines, ...(feel ? [`체감: ${feel}`] : [])].join('\n')
 }

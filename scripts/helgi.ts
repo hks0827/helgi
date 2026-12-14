@@ -2,7 +2,8 @@
  * 헬기 클라우드 CLI. Claude(에이전트)나 사람이 터미널에서 Supabase의 기록을 읽고 넣는 통로.
  *
  *   node scripts/helgi.ts catalog                 헬스장별 기구와 단위
- *   node scripts/helgi.ts log [--days 14]         최근 기록(세트까지)
+ *   node scripts/helgi.ts log [--days 14]         최근 기록(세트, 체감까지)
+ *   node scripts/helgi.ts body [--days 90]        체성분(인바디) 측정과 체감 기록
  *   node scripts/helgi.ts export [파일]           전체 백업 JSON
  *   node scripts/helgi.ts import <파일> [--dry-run]  백업 JSON 또는 기록 초안(helgi-draft)을 합쳐 넣기
  *
@@ -14,7 +15,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { emptyDataset, TABLE_NAMES, type Dataset } from '../src/lib/merge.ts'
 import { planImport } from '../src/lib/draft.ts'
-import { describePlan, summaryKo, toDraft } from '../src/lib/format.ts'
+import { checkinLine, describePlan, inbodyLine, summaryKo, toDraft } from '../src/lib/format.ts'
 
 const envFile = new URL('../.env.local', import.meta.url)
 if (existsSync(envFile)) process.loadEnvFile(envFile)
@@ -92,8 +93,23 @@ function log(d: Dataset, days: number): string {
       const extra = [e.status !== 'done' ? e.status : '', e.painArea ? `통증: ${e.painArea}` : '', e.note ?? ''].filter(Boolean).join(', ')
       lines.push(`- ${name}: ${body}${extra ? ` (${extra})` : ''}`)
     }
+    const c = d.checkins.find((x) => x.sessionId === s.id)
+    if (c) lines.push(`- 체감: ${checkinLine(c) || '입력한 값 없음'}`)
   }
   return lines.join('\n') || `${since} 이후 기록이 없습니다.`
+}
+
+function body(d: Dataset, days: number): string {
+  const since = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10)
+  const lines = ['# 체성분']
+  const inbody = d.inbody.filter((b) => b.date >= since).sort((a, b) => a.date.localeCompare(b.date))
+  for (const b of inbody) lines.push(`- ${b.date}: ${inbodyLine(b)}`)
+  if (!inbody.length) lines.push('(없음)')
+  lines.push('', '# 체감')
+  const checkins = d.checkins.filter((c) => c.date >= since).sort((a, b) => a.date.localeCompare(b.date))
+  for (const c of checkins) lines.push(`- ${c.date}: ${checkinLine(c) || '입력한 값 없음'}`)
+  if (!checkins.length) lines.push('(없음)')
+  return lines.join('\n')
 }
 
 async function main() {
@@ -117,6 +133,9 @@ async function main() {
       break
     case 'log':
       console.log(log(data, Number(opt('--days') ?? 14)))
+      break
+    case 'body':
+      console.log(body(data, Number(opt('--days') ?? 90)))
       break
     case 'export': {
       const json = JSON.stringify({ app: 'helgi', version: 1, exportedAt: new Date().toISOString(), data }, null, 2)

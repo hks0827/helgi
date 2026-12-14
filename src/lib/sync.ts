@@ -17,6 +17,7 @@ const LS = {
   cursor: 'helgi.sync.cursor',
   lastSyncedAt: 'helgi.sync.lastSyncedAt',
   seeded: 'helgi.sync.seeded',
+  tables: 'helgi.sync.tables',
 }
 
 export interface SyncConfig {
@@ -135,28 +136,47 @@ async function seedOutbox(): Promise<void> {
   })
 }
 
-async function push(c: SupabaseClient, userId: string): Promise<void> {
+/**
+ * outbox를 올린다. 테이블별로 나눠 올리므로, 서버가 한 테이블을 거부해도(예: 서버 스키마가 아직 새 테이블을 모를 때)
+ * 나머지 테이블의 동기화는 계속된다. 거부된 행은 outbox에 남아 다음 동기화 때 다시 올린다.
+ * 반환값은 실패한 테이블의 오류 메시지 목록이다.
+ */
+async function push(c: SupabaseClient, userId: string): Promise<string[]> {
   const items = await db.outbox.orderBy('at').toArray()
+  const errors = new Map<string, string>()
   for (let i = 0; i < items.length; i += CHUNK) {
     const chunk = items.slice(i, i + CHUNK)
-    const rows = await Promise.all(
-      chunk.map(async (it) => {
-        const row = await db.table(it.tbl).get(it.id)
-        return { user_id: userId, tbl: it.tbl, id: it.id, data: row ?? null, deleted: !row }
-      }),
-    )
-    const { error } = await c.from('helgi_rows').upsert(rows, { onConflict: 'user_id,tbl,id' })
-    if (error) throw new Error(`올리기 실패: ${error.message}`)
+    const byTable = new Map<SyncedTable, typeof chunk>()
+    for (const it of chunk) byTable.set(it.tbl, [...(byTable.get(it.tbl) ?? []), it])
+    const pushed: typeof chunk = []
+    for (const [tbl, group] of byTable) {
+      const rows = await Promise.all(
+        group.map(async (it) => {
+          const row = await db.table(it.tbl).get(it.id)
+          return { user_id: userId, tbl: it.tbl, id: it.id, data: row ?? null, deleted: !row }
+        }),
+      )
+      const { error } = await c.from('helgi_rows').upsert(rows, { onConflict: 'user_id,tbl,id' })
+      if (error) errors.set(tbl, `${tbl} 올리기 실패: ${error.message}`)
+      else pushed.push(...group)
+    }
     // 올리는 동안 다시 바뀐 행(at이 달라진 것)은 남겨 둔다.
     await db.transaction('rw', db.outbox, async () => {
-      const cur = await db.outbox.bulkGet(chunk.map((it) => it.key))
-      const done = chunk.filter((it, j) => cur[j]?.at === it.at).map((it) => it.key)
+      const cur = await db.outbox.bulkGet(pushed.map((it) => it.key))
+      const done = pushed.filter((it, j) => cur[j]?.at === it.at).map((it) => it.key)
       await db.outbox.bulkDelete(done)
     })
   }
+  return [...errors.values()]
 }
 
 async function pull(c: SupabaseClient): Promise<void> {
+  // 앱이 새 테이블을 알게 되면 처음부터 다시 받는다. 예전 버전은 모르는 테이블의 행을 건너뛰고 커서만 넘겼기 때문이다.
+  const tables = SYNCED_TABLES.join(',')
+  if (localStorage.getItem(LS.tables) !== tables) {
+    localStorage.removeItem(LS.cursor)
+    localStorage.setItem(LS.tables, tables)
+  }
   let cursor = Number(localStorage.getItem(LS.cursor) ?? 0)
   for (;;) {
     const { data, error } = await c
@@ -216,11 +236,11 @@ async function runSync(): Promise<void> {
       await seedOutbox()
       localStorage.setItem(LS.seeded, session.user.id)
     }
-    await push(c, session.user.id)
+    const pushErrors = await push(c, session.user.id)
     await pull(c)
     const t = Date.now()
     localStorage.setItem(LS.lastSyncedAt, String(t))
-    setState({ lastSyncedAt: t })
+    setState({ lastSyncedAt: t, error: pushErrors.length ? pushErrors.join('\n') : null })
   } catch (err) {
     setState({ error: (err as Error).message })
   } finally {

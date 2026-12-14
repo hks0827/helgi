@@ -1,4 +1,5 @@
-import type { BodyPart, Entry, EntryStatus, Equipment, Exercise, Gym, LoadType, Session, SetRecord, Side, Slot } from '../db.ts'
+import type { BodyPart, Checkin, Entry, EntryStatus, Equipment, Exercise, Gym, InBody, LoadType, PainNote, Scale5, Session, SetRecord, Side, Slot } from '../db.ts'
+import type { Segment } from './segments.ts'
 import { backupToDataset, emptyDataset, normalizeName, planMerge, type Dataset, type MergePlan } from './merge.ts'
 
 /**
@@ -13,6 +14,31 @@ export interface Draft {
   /** 기록 없이 헬스장 기구만 등록할 때 */
   gyms?: DraftGym[]
   sessions?: DraftSession[]
+  /** 체성분 측정(인바디) */
+  inbody?: DraftInBody[]
+}
+
+export interface DraftCheckin {
+  condition?: Scale5
+  /** 지난밤 수면 시간 */
+  sleep?: number
+  fatigue?: Scale5
+  soreness?: Scale5
+  sorenessAreas?: string[]
+  pains?: PainNote[]
+  note?: string
+}
+
+export interface DraftInBody {
+  /** YYYY-MM-DD */
+  date: string
+  weight?: number
+  muscle?: number
+  fatKg?: number
+  fatPct?: number
+  segments?: Partial<Record<Segment, number>>
+  conditions?: string[]
+  note?: string
 }
 
 export interface DraftGym {
@@ -40,6 +66,8 @@ export interface DraftSession {
   /** HH:MM, 없으면 시작 + 60분 */
   end?: string
   note?: string
+  /** 운동 종료 체감(수면, 피로, 근육통, 통증) */
+  checkin?: DraftCheckin
   entries: DraftEntry[]
 }
 
@@ -222,6 +250,31 @@ export function draftToDataset(draft: Draft, current: Dataset, newId: () => stri
     }
     if (s.note) session.note = s.note
     out.sessions.push(session)
+
+    if (s.checkin) {
+      const c = s.checkin
+      const checkin: Checkin = { id: sessionId, sessionId, date: s.date, pains: c.pains ?? [], createdAt: t, updatedAt: t }
+      if (c.condition != null) checkin.condition = c.condition
+      if (c.sleep != null) checkin.sleepHours = c.sleep
+      if (c.fatigue != null) checkin.fatigue = c.fatigue
+      if (c.soreness != null) checkin.soreness = c.soreness
+      if (c.sorenessAreas?.length) checkin.sorenessAreas = c.sorenessAreas
+      if (c.note) checkin.note = c.note
+      out.checkins.push(checkin)
+    }
+  }
+
+  for (const b of draft.inbody ?? []) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(b.date)) throw new Error(`날짜 형식이 잘못됐습니다: ${b.date}`)
+    const row: InBody = { id: `d-inbody-${b.date}`, date: b.date, createdAt: t, updatedAt: t }
+    if (b.weight != null) row.weightKg = b.weight
+    if (b.muscle != null) row.skeletalMuscleKg = b.muscle
+    if (b.fatKg != null) row.bodyFatKg = b.fatKg
+    if (b.fatPct != null) row.bodyFatPct = b.fatPct
+    if (b.segments && Object.keys(b.segments).length) row.segments = b.segments
+    if (b.conditions?.length) row.conditions = b.conditions
+    if (b.note) row.note = b.note
+    out.inbody.push(row)
   }
   return out
 }

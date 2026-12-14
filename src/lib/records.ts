@@ -233,10 +233,11 @@ export async function reopenSession(sessionId: string): Promise<void> {
 }
 
 export async function deleteSession(sessionId: string): Promise<void> {
-  await db.transaction('rw', db.sessions, db.entries, db.sets, async () => {
+  await db.transaction('rw', [db.sessions, db.entries, db.sets, db.checkins], async () => {
     const entries = await db.entries.where('sessionId').equals(sessionId).toArray()
     await db.sets.where('entryId').anyOf(entries.map((e) => e.id)).delete()
     await db.entries.bulkDelete(entries.map((e) => e.id))
+    await db.checkins.where('sessionId').equals(sessionId).delete()
     await db.sessions.delete(sessionId)
   })
 }

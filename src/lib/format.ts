@@ -1,4 +1,5 @@
-import type { LoadType, SetRecord, Side, WeightUnit } from '../db.ts'
+import type { Checkin, InBody, LoadType, SetRecord, Side, WeightUnit } from '../db.ts'
+import { SEGMENT_LABEL, SEGMENTS } from './segments.ts'
 import type { MergePlan } from './merge.ts'
 
 /** 편집 화면에서 쓰는 세트 초안. 시간은 분 단위로 다룬다. */
@@ -135,5 +136,39 @@ export function describePlan(plan: MergePlan): string {
   if (plan.created.gyms.length) lines.push(`새 헬스장: ${plan.created.gyms.join(', ')}`)
   if (plan.created.equipment.length) lines.push(`새 기구 ${plan.created.equipment.length}개: ${plan.created.equipment.join(', ')}`)
   if (plan.duplicates.length) lines.push(`이미 있어서 건너뛴 기록: ${plan.duplicates.join(', ')}`)
+  if (plan.checkins) lines.push(`체감 기록 ${plan.checkins}개`)
+  if (plan.inbody) lines.push(`체성분 측정 ${plan.inbody}개`)
   return lines.join('\n')
+}
+
+
+const NEXT_DAY_LABEL = { better: '나아짐', same: '같음', worse: '나빠짐' } as const
+
+/** 체감 기록 한 줄: "컨디션 4/5, 수면 6.5시간, 피로 3/5, 근육통 2/5(가슴), 무릎 통증 4/10(다음 날 나아짐 2/10)" */
+export function checkinLine(c: Checkin): string {
+  const parts: string[] = []
+  if (c.condition != null) parts.push(`컨디션 ${c.condition}/5`)
+  if (c.sleepHours != null) parts.push(`수면 ${fmtNum(c.sleepHours)}시간`)
+  if (c.fatigue != null) parts.push(`피로 ${c.fatigue}/5`)
+  if (c.soreness != null) parts.push(`근육통 ${c.soreness}/5${c.sorenessAreas?.length ? `(${c.sorenessAreas.join(', ')})` : ''}`)
+  for (const p of c.pains) {
+    const next = p.nextDay ? `(다음 날 ${NEXT_DAY_LABEL[p.nextDay]}${p.nextDayScore != null ? ` ${p.nextDayScore}/10` : ''})` : ''
+    parts.push(`${p.area} 통증 ${p.score}/10${next}`)
+  }
+  if (c.note) parts.push(c.note)
+  return parts.join(', ')
+}
+
+/** 체성분 한 줄: "체중 72.3kg, 골격근 33.1kg, 체지방 18.2%" */
+export function inbodyLine(b: InBody): string {
+  const parts: string[] = []
+  if (b.weightKg != null) parts.push(`체중 ${fmtNum(b.weightKg)}kg`)
+  if (b.skeletalMuscleKg != null) parts.push(`골격근 ${fmtNum(b.skeletalMuscleKg)}kg`)
+  if (b.bodyFatKg != null) parts.push(`체지방량 ${fmtNum(b.bodyFatKg)}kg`)
+  if (b.bodyFatPct != null) parts.push(`체지방률 ${fmtNum(b.bodyFatPct)}%`)
+  const seg = SEGMENTS.filter((s) => b.segments?.[s] != null).map((s) => `${SEGMENT_LABEL[s]} ${fmtNum(b.segments![s]!)}`)
+  if (seg.length) parts.push(`부위별 근육(kg) ${seg.join(' ')}`)
+  if (b.conditions?.length) parts.push(`조건: ${b.conditions.join(', ')}`)
+  if (b.note) parts.push(b.note)
+  return parts.join(', ')
 }
