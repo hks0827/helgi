@@ -144,6 +144,10 @@ const outboxMiddleware: Parameters<Dexie['use']>[0] = {
   stack: 'dbcore',
   name: 'helgi-outbox',
   create(down) {
+    // 기존 기기에서 v1 -> v2로 올라가는 동안 Dexie는 옛 스키마(outbox 없음)로 이 스택을 한 번 만든다.
+    // 그때 outbox를 찾으면 'Table outbox not found'로 DB 열기 자체가 실패해 모든 기록이 안 보이게 된다.
+    // outbox가 없는 스키마에서는 아무것도 가로채지 않는다.
+    if (!down.schema.tables.some((t) => t.name === 'outbox')) return down
     return {
       ...down,
       transaction(stores, mode, options) {
