@@ -7,7 +7,7 @@ import { EquipmentForm } from '../components/EquipmentForm.tsx'
 import { Sheet } from '../components/Sheet.tsx'
 import { SLOT_LABEL, monthDay, weekdayKo } from '../lib/dates.ts'
 import { summaryShort } from '../lib/format.ts'
-import { addEntry, createEquipment, endSession, matchesQuery, moveEntry, removeEntry } from '../lib/records.ts'
+import { addEntry, createEquipment, deleteSession, endSession, matchesQuery, moveEntry, removeEntry } from '../lib/records.ts'
 import { loadRows } from '../lib/summary.ts'
 
 const STATUS_LABEL = { pending: '대기', done: '완료', stopped: '중단', skipped: '생략' } as const
@@ -116,6 +116,19 @@ export function SessionPage() {
       <button className="h-12 w-full rounded-xl border border-dashed border-slate-600 text-slate-300" onClick={() => setAdding(true)}>
         + 종목 추가
       </button>
+
+      <div className="flex justify-end text-sm">
+        <button
+          className="text-red-400"
+          onClick={async () => {
+            if (!window.confirm('진행 중인 이 운동 기록을 삭제할까요?')) return
+            await deleteSession(id)
+            navigate('/history')
+          }}
+        >
+          기록 삭제
+        </button>
+      </div>
 
       <AddEntrySheet
         open={adding}
