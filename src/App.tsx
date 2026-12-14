@@ -7,6 +7,7 @@ import { Summary } from './pages/Summary.tsx'
 import { History } from './pages/History.tsx'
 import { ExerciseHistory } from './pages/ExerciseHistory.tsx'
 import { Settings } from './pages/Settings.tsx'
+import { Weekly } from './pages/Weekly.tsx'
 
 function Nav() {
   const cls = ({ isActive }: { isActive: boolean }) =>
@@ -18,6 +19,9 @@ function Nav() {
       </NavLink>
       <NavLink to="/history" className={cls}>
         기록
+      </NavLink>
+      <NavLink to="/weekly" className={cls}>
+        점검
       </NavLink>
       <NavLink to="/gyms" className={cls}>
         헬스장
@@ -42,6 +46,7 @@ export default function App() {
           <Route path="/history" element={<History />} />
           <Route path="/exercise/:id" element={<ExerciseHistory />} />
           <Route path="/settings" element={<Settings />} />
+          <Route path="/weekly" element={<Weekly />} />
         </Routes>
       </main>
       <Nav />

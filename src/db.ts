@@ -78,6 +78,8 @@ export interface Entry extends Timestamps {
   status: EntryStatus
   note?: string
   painArea?: string
+  /** 마지막 세트의 RIR(실패까지 남은 반복 수). 선택 입력 */
+  rir?: number
   /** 기록이 확정된 시각. 직전 기록 조회 정렬에 쓴다. */
   completedAt?: number
 }
