@@ -1,4 +1,4 @@
-import { createClient, type Session as AuthSession, type SupabaseClient } from '@supabase/supabase-js'
+import type { Session as AuthSession, SupabaseClient } from '@supabase/supabase-js'
 import { liveQuery } from 'dexie'
 import { db, SYNCED_TABLES, type SyncedTable } from '../db.ts'
 
@@ -9,6 +9,8 @@ import { db, SYNCED_TABLES, type SyncedTable } from '../db.ts'
  * 기기에서 일어난 쓰기는 db.ts의 미들웨어가 outbox에 쌓고, push가 그 시점의 행 상태를 올린다.
  * pull은 서버가 매긴 seq 커서 이후의 변경만 받는다. 아직 올리지 않은 로컬 변경이 있는 행은 덮어쓰지 않는다
  * (항상 push 후 pull 하므로, 충돌 시 마지막으로 올린 쪽이 이긴다).
+ *
+ * supabase-js는 앱 번들의 3분의 1이 넘으므로 첫 화면에 싣지 않고, 처음 동기화할 때 따로 받아 온다.
  */
 
 const LS = {
@@ -43,18 +45,26 @@ export function setConfig(cfg: SyncConfig | null): void {
   clientFor = ''
 }
 
-let client: SupabaseClient | null = null
+let client: Promise<SupabaseClient> | null = null
 let clientFor = ''
-function getClient(): SupabaseClient | null {
+function getClient(): Promise<SupabaseClient> | null {
   const cfg = getConfig()
   if (!cfg) return null
   const id = `${cfg.url}|${cfg.key}`
   if (!client || clientFor !== id) {
-    client = createClient(cfg.url, cfg.key, { auth: { persistSession: true, autoRefreshToken: true } })
     clientFor = id
-    client.auth.onAuthStateChange((_e, session) => {
-      setState({ user: session?.user.email ?? null })
-      if (session) scheduleSync(0)
+    client = import('@supabase/supabase-js').then(({ createClient }) => {
+      const c = createClient(cfg.url, cfg.key, { auth: { persistSession: true, autoRefreshToken: true } })
+      c.auth.onAuthStateChange((_e, session) => {
+        setState({ user: session?.user.email ?? null })
+        if (session) scheduleSync(0)
+      })
+      return c
+    })
+    // 받아 오기에 실패하면(오프라인 첫 실행 등) 다음 동기화 때 다시 시도한다.
+    client.catch(() => {
+      client = null
+      clientFor = ''
     })
   }
   return client
@@ -95,14 +105,14 @@ export const syncStore = {
 // ---- 인증 ----
 
 export async function signIn(email: string, password: string): Promise<void> {
-  const c = getClient()
+  const c = await getClient()
   if (!c) throw new Error('Supabase 주소와 키를 먼저 입력하세요.')
   const { error } = await c.auth.signInWithPassword({ email: email.trim(), password })
   if (error) throw new Error(error.message)
 }
 
 export async function signOut(): Promise<void> {
-  await getClient()?.auth.signOut()
+  await (await getClient())?.auth.signOut()
   localStorage.removeItem(LS.cursor)
   localStorage.removeItem(LS.seeded)
   setState({ user: null })
@@ -195,15 +205,47 @@ async function pull(c: SupabaseClient): Promise<void> {
   }
 }
 
+/**
+ * 기기의 행과 서버에서 온 행이 같은지 비교한다. 서버(jsonb)는 키 순서를 바꾸고 값이 undefined인 키를 버리므로,
+ * 키 순서와 undefined 키는 무시한다.
+ */
+export function sameRow(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false
+    return a.every((x, i) => sameRow(x, b[i]))
+  }
+  const ra = a as Record<string, unknown>
+  const rb = b as Record<string, unknown>
+  const ka = Object.keys(ra).filter((k) => ra[k] !== undefined)
+  const kb = Object.keys(rb).filter((k) => rb[k] !== undefined)
+  return ka.length === kb.length && ka.every((k) => sameRow(ra[k], rb[k]))
+}
+
 async function applyRemote(rows: RemoteRow[]): Promise<void> {
   await db.transaction('rw', [db.outbox, ...SYNCED_TABLES.map((n) => db.table(n))], async () => {
     const keys = rows.map((r) => `${r.tbl}:${r.id}`)
     const pending = await db.outbox.bulkGet(keys)
+    // 방금 올린 행이 그대로 되돌아오는 경우가 대부분이다. 같은 행을 다시 쓰면 열려 있는 화면이 모두 다시 계산되므로 건너뛴다.
+    const local = new Map<string, unknown>()
+    for (const tbl of SYNCED_TABLES) {
+      const ids = rows.filter((r) => r.tbl === tbl).map((r) => r.id)
+      if (!ids.length) continue
+      const found = await db.table(tbl).bulkGet(ids)
+      ids.forEach((id, j) => local.set(`${tbl}:${id}`, found[j]))
+    }
     const applied: string[] = []
     for (const [i, r] of rows.entries()) {
       if (pending[i] || !SYNCED_TABLES.includes(r.tbl)) continue
-      if (r.deleted || !r.data) await db.table(r.tbl).delete(r.id)
-      else await db.table(r.tbl).put(r.data)
+      const cur = local.get(keys[i])
+      if (r.deleted || !r.data) {
+        if (cur === undefined) continue
+        await db.table(r.tbl).delete(r.id)
+      } else {
+        if (sameRow(cur, r.data)) continue
+        await db.table(r.tbl).put(r.data)
+      }
       applied.push(keys[i])
     }
     // 위의 쓰기도 미들웨어가 outbox에 넣으므로, 서버에서 온 것은 바로 지운다.
@@ -224,9 +266,16 @@ export function syncNow(): Promise<void> {
 }
 
 async function runSync(): Promise<void> {
-  const c = getClient()
-  setState({ configured: !!c })
-  if (!c || !navigator.onLine) return
+  const pending = getClient()
+  setState({ configured: !!pending })
+  if (!pending || !navigator.onLine) return
+  let c: SupabaseClient
+  try {
+    c = await pending
+  } catch (err) {
+    setState({ error: `동기화 모듈을 받지 못했습니다: ${(err as Error).message}` })
+    return
+  }
   const session = await currentSession(c)
   setState({ user: session?.user.email ?? null })
   if (!session) return
@@ -266,7 +315,7 @@ let started = false
 export function startSync(): void {
   if (started) return
   started = true
-  getClient()
+  void getClient()?.catch(() => {})
   liveQuery(() => db.outbox.count()).subscribe((n: number) => {
     setState({ pending: n })
     if (n > 0) scheduleSync(2000)

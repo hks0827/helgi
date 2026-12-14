@@ -3,7 +3,7 @@ import { useParams } from 'react-router-dom'
 import { db } from '../db.ts'
 import { SLOT_LABEL, monthDay, weekdayKo } from '../lib/dates.ts'
 import { summaryKo, toDraft } from '../lib/format.ts'
-import { setsOf } from '../lib/records.ts'
+import { loadSetsByEntry } from '../lib/history.ts'
 
 /** 한 동작의 헬스장별 기록 이력 */
 export function ExerciseHistory() {
@@ -16,14 +16,12 @@ export function ExerciseHistory() {
     const entries = (await db.entries.where('equipmentId').anyOf(eqs.map((e) => e.id)).toArray())
       .filter((e) => e.status === 'done' || e.status === 'stopped')
       .sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0))
-    const rows = await Promise.all(
-      entries.map(async (entry) => {
-        const session = await db.sessions.get(entry.sessionId)
-        const eq = eqs.find((e) => e.id === entry.equipmentId)!
-        const sets = (await setsOf(entry.id)).map(toDraft)
-        return { entry, session, gym: gyms.find((g) => g.id === eq.gymId)?.name ?? '', text: summaryKo(sets, eq.loadType) }
-      }),
-    )
+    const [sessions, sets] = await Promise.all([db.sessions.bulkGet(entries.map((e) => e.sessionId)), loadSetsByEntry(entries.map((e) => e.id))])
+    const rows = entries.map((entry, i) => {
+      const eq = eqs.find((e) => e.id === entry.equipmentId)!
+      const drafts = (sets.get(entry.id) ?? []).map(toDraft)
+      return { entry, session: sessions[i], gym: gyms.find((g) => g.id === eq.gymId)?.name ?? '', text: summaryKo(drafts, eq.loadType) }
+    })
     return { exercise, rows }
   }, [id])
   if (data === undefined) return null

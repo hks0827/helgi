@@ -13,7 +13,7 @@ import {
   type Slot,
 } from '../db.ts'
 import { toDateStr } from './dates.ts'
-import { toDraft, type SetDraft } from './format.ts'
+import { type SetDraft } from './format.ts'
 
 export interface ResolvedEquipment {
   equipment: Equipment
@@ -21,62 +21,6 @@ export interface ResolvedEquipment {
   loadType: LoadType
   name: string
   step: number
-}
-
-export async function resolveEquipment(equipmentId: string): Promise<ResolvedEquipment | undefined> {
-  const equipment = await db.equipment.get(equipmentId)
-  if (!equipment) return undefined
-  const exercise = await db.exercises.get(equipment.exerciseId)
-  if (!exercise) return undefined
-  return {
-    equipment,
-    exercise,
-    loadType: equipment.loadType,
-    name: exercise.name,
-    step: equipment.step,
-  }
-}
-
-export async function setsOf(entryId: string): Promise<SetRecord[]> {
-  return (await db.sets.where('entryId').equals(entryId).toArray()).sort((a, b) => a.index - b.index)
-}
-
-export interface LastRecord {
-  entry: Entry
-  session: Session
-  sets: SetDraft[]
-}
-
-/** 같은 기구의 직전 기록(완료 또는 중단). 현재 세션은 제외한다. */
-export async function getLastRecord(equipmentId: string, excludeSessionId?: string): Promise<LastRecord | undefined> {
-  const entries = await db.entries.where('equipmentId').equals(equipmentId).toArray()
-  const candidates = entries
-    .filter((e) => (e.status === 'done' || e.status === 'stopped') && e.sessionId !== excludeSessionId)
-    .sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0))
-  const entry = candidates[0]
-  if (!entry) return undefined
-  const session = await db.sessions.get(entry.sessionId)
-  if (!session) return undefined
-  return { entry, session, sets: (await setsOf(entry.id)).map(toDraft) }
-}
-
-/**
- * 같은 동작(헬스장 무관)의 가장 최근 기록에 통증이 남아 있으면 반환한다.
- * 가장 최근 기록에 통증이 없으면 회복된 것으로 보고 경고하지 않는다.
- */
-export async function getRecentPain(
-  exerciseId: string,
-  excludeSessionId?: string,
-): Promise<{ painArea: string; note?: string; date: string } | undefined> {
-  const equipmentIds = (await db.equipment.where('exerciseId').equals(exerciseId).toArray()).map((e) => e.id)
-  if (equipmentIds.length === 0) return undefined
-  const entries = await db.entries.where('equipmentId').anyOf(equipmentIds).toArray()
-  const latest = entries
-    .filter((e) => (e.status === 'done' || e.status === 'stopped') && e.sessionId !== excludeSessionId)
-    .sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0))[0]
-  if (!latest?.painArea) return undefined
-  const session = await db.sessions.get(latest.sessionId)
-  return { painArea: latest.painArea, note: latest.note, date: session?.date ?? '' }
 }
 
 export async function getOpenSession(): Promise<Session | undefined> {
