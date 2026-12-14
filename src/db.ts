@@ -1,4 +1,4 @@
-import Dexie, { type EntityTable } from 'dexie'
+import Dexie, { type DBCoreMutateRequest, type EntityTable } from 'dexie'
 
 /**
  * 기구의 단위. SetRecord의 어떤 필드를 쓰는지 결정한다.
@@ -98,6 +98,20 @@ export interface SetRecord {
   side: Side
 }
 
+/** 클라우드와 동기화하는 테이블. 순서는 의미 없다. */
+export const SYNCED_TABLES = ['gyms', 'exercises', 'equipment', 'sessions', 'entries', 'sets'] as const
+export type SyncedTable = (typeof SYNCED_TABLES)[number]
+const isSynced = (name: string): name is SyncedTable => (SYNCED_TABLES as readonly string[]).includes(name)
+
+/** 아직 클라우드에 올리지 않은 변경. 행 단위로 하나씩만 남고, 올릴 때는 그 시점의 행 상태(없으면 삭제)를 보낸다. */
+export interface OutboxItem {
+  /** `${tbl}:${id}` */
+  key: string
+  tbl: SyncedTable
+  id: string
+  at: number
+}
+
 class HelgiDB extends Dexie {
   gyms!: EntityTable<Gym, 'id'>
   exercises!: EntityTable<Exercise, 'id'>
@@ -105,6 +119,7 @@ class HelgiDB extends Dexie {
   sessions!: EntityTable<Session, 'id'>
   entries!: EntityTable<Entry, 'id'>
   sets!: EntityTable<SetRecord, 'id'>
+  outbox!: EntityTable<OutboxItem, 'key'>
 
   constructor() {
     super('helgi')
@@ -116,7 +131,55 @@ class HelgiDB extends Dexie {
       entries: 'id, sessionId, equipmentId, completedAt',
       sets: 'id, entryId',
     })
+    this.version(2).stores({ outbox: 'key, at' })
+    this.use(outboxMiddleware)
   }
+}
+
+/**
+ * 동기화 대상 테이블의 모든 쓰기(add, put, update, modify, delete)를 가로채 outbox에 기록한다.
+ * 쓰기 트랜잭션에는 outbox를 자동으로 끼워 넣으므로, 화면 코드는 동기화를 의식할 필요가 없다.
+ */
+const outboxMiddleware: Parameters<Dexie['use']>[0] = {
+  stack: 'dbcore',
+  name: 'helgi-outbox',
+  create(down) {
+    return {
+      ...down,
+      transaction(stores, mode, options) {
+        const scope = mode === 'readwrite' && stores.some(isSynced) && !stores.includes('outbox') ? [...stores, 'outbox'] : stores
+        return down.transaction(scope, mode, options)
+      },
+      table(name) {
+        const table = down.table(name)
+        if (!isSynced(name)) return table
+        const outbox = down.table('outbox')
+        return {
+          ...table,
+          async mutate(req: DBCoreMutateRequest) {
+            let ids: string[]
+            if (req.type === 'add' || req.type === 'put') {
+              ids = req.values.map((v: { id?: string }, i) => v?.id ?? req.keys?.[i])
+            } else if (req.type === 'delete') {
+              ids = req.keys
+            } else {
+              const found = await table.query({
+                trans: req.trans,
+                query: { index: table.schema.primaryKey, range: req.range },
+                values: false,
+              })
+              ids = found.result as string[]
+            }
+            const res = await table.mutate(req)
+            const at = Date.now()
+            const values = ids.filter(Boolean).map((id) => ({ key: `${name}:${id}`, tbl: name, id, at }))
+            if (values.length) await outbox.mutate({ type: 'put', trans: req.trans, values })
+            return res
+          },
+        }
+      },
+    }
+  },
 }
 
 export const db = new HelgiDB()

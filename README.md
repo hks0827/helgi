@@ -11,7 +11,9 @@
 - 운동 요약을 수기 기록과 같은 텍스트로 복사, 기록 목록과 동작별 이력
 - 주간 점검(점검 탭): 주간 과부하율, 종목별 진행 상태(증량, 반복 증가, 유지, 후퇴, 정체, 통증), 부위별 주간 세트와 빈도, 다음 목표
 - 운동 화면의 "이번 목표": 이중 진행 규칙(docs/coach/knowledge.md K6)으로 계산. 마지막 세트 RIR을 선택 입력하면 증량 판단에 반영된다
-- JSON 백업 내보내기와 가져오기. 데이터는 기기의 IndexedDB에만 저장된다
+- JSON 백업 내보내기와 가져오기
+- Supabase 클라우드 동기화(선택). 데이터는 기기의 IndexedDB에 먼저 저장되고, 로그인하면 변경분이 자동으로 오간다
+- 기록 초안(helgi-draft) 가져오기: 수기 기록을 간단한 JSON으로 옮기면 헬스장, 기구, 단위까지 자동으로 만든다(docs/draft-format.md)
 
 ## 개발
 
@@ -27,6 +29,26 @@ npm run lint
 ## 배포
 
 `main`에 푸시하면 GitHub Actions가 빌드해서 GitHub Pages로 배포한다(Settings > Pages: Source = GitHub Actions). 배포 주소는 `https://<사용자>.github.io/helgi/`이며, 휴대폰 브라우저에서 열어 홈 화면에 추가해 쓴다.
+
+## 클라우드 동기화 설정
+
+1. [supabase.com](https://supabase.com)에서 프로젝트를 만든다(무료 플랜으로 충분).
+2. SQL Editor에 `supabase/schema.sql` 내용을 붙여 넣고 Run.
+3. Authentication > Users > Add user > Create new user로 내 이메일과 비밀번호를 만든다(Auto Confirm 체크). 다른 사람이 가입하지 못하게 Authentication > Sign In / Providers에서 "Allow new users to sign up"을 끈다.
+4. Project Settings > API Keys에서 Project URL과 Publishable key를 확인한다.
+5. 앱의 설정 > 클라우드 동기화에 URL, 키, 이메일, 비밀번호를 넣고 로그인한다. 처음 로그인하면 기기에 있던 기록이 모두 올라간다.
+
+동작 방식: 서버에는 `helgi_rows` 테이블 하나에 앱 테이블의 행을 jsonb로 저장한다. 기기의 쓰기는 Dexie 미들웨어가 outbox에 쌓아 두었다가 올리고(push), 서버가 매긴 seq 이후의 변경을 받는다(pull). 앱을 열 때, 화면으로 돌아올 때, 기록이 바뀐 2초 뒤에 동기화한다.
+
+## CLI (Claude용 통로)
+
+```bash
+cp .env.example .env.local   # URL, 키, 이메일, 비밀번호 입력
+npm run helgi -- catalog                    # 헬스장별 기구와 단위
+npm run helgi -- log --days 14              # 최근 기록
+npm run helgi -- import 초안.json --dry-run  # 백업 JSON이나 기록 초안을 클라우드에 합쳐 넣기
+npm run helgi -- export backup.json
+```
 
 ## 데이터 모델
 
