@@ -1,9 +1,9 @@
 import { db, type BodyPart, type Entry } from '../db.ts'
 import { parseDateStr, toDateStr } from './dates.ts'
-import { toDraft } from './format.ts'
 import { compare, isStalled, nextTarget, type Performance, type ProgressStatus, type Target } from './progression.ts'
 import { contributionOf, MUSCLES, type Contribution, type Muscle } from './muscles.ts'
-import { resolveEquipment, setsOf, type ResolvedEquipment } from './records.ts'
+import { loadHistory, loadSetsByEntry, resolveEquipmentMany, type TimelineItem } from './history.ts'
+import type { ResolvedEquipment } from './records.ts'
 
 /** 그 날짜가 속한 주의 월요일(YYYY-MM-DD, 로컬) */
 export function weekStartOf(date: string): string {
@@ -17,40 +17,6 @@ export function addDays(date: string, n: number): string {
   const d = parseDateStr(date)
   d.setDate(d.getDate() + n)
   return toDateStr(d)
-}
-
-function toPerformance(entry: Entry, date: string, sets: Awaited<ReturnType<typeof setsOf>>): Performance {
-  return {
-    date,
-    completedAt: entry.completedAt ?? 0,
-    status: entry.status === 'stopped' ? 'stopped' : 'done',
-    sets: sets.map(toDraft),
-    rir: entry.rir,
-    painArea: entry.painArea,
-  }
-}
-
-/** 기구 하나의 완료·중단 수행 전체(오래된 순) */
-export async function performancesOf(equipmentId: string, excludeSessionId?: string): Promise<Performance[]> {
-  const entries = (await db.entries.where('equipmentId').equals(equipmentId).toArray()).filter(
-    (e) => (e.status === 'done' || e.status === 'stopped') && e.sessionId !== excludeSessionId,
-  )
-  const out: Performance[] = []
-  for (const e of entries) {
-    const session = await db.sessions.get(e.sessionId)
-    if (!session) continue
-    out.push(toPerformance(e, session.date, await setsOf(e.id)))
-  }
-  return out.sort((a, b) => a.date.localeCompare(b.date) || a.completedAt - b.completedAt)
-}
-
-/** 다음 수행 목표. 기록이 없으면 undefined */
-export async function targetFor(eq: ResolvedEquipment, excludeSessionId?: string): Promise<Target | undefined> {
-  const history = await performancesOf(eq.equipment.id, excludeSessionId)
-  const last = history[history.length - 1]
-  if (!last) return undefined
-  const t = nextTarget(last, eq.loadType, eq.step, eq.name)
-  return t.action === 'none' ? undefined : t
 }
 
 export interface ExerciseReview {
@@ -96,6 +62,19 @@ export async function buildWeeklyReview(weekStart: string): Promise<WeeklyReview
   const sessions = (await db.sessions.where('date').between(weekStart, weekEnd, true, true).toArray()).filter((s) => s.endedAt > 0)
   const gyms = new Map((await db.gyms.toArray()).map((g) => [g.id, g.name]))
 
+  // 이 주의 기록을 한꺼번에 읽어 세션별로 묶는다(세션 안에서는 Entry id 순).
+  const weekEntries = sessions.length
+    ? (await db.entries.where('sessionId').anyOf(sessions.map((s) => s.id)).toArray()).filter(
+        (e) => e.status === 'done' || e.status === 'stopped',
+      )
+    : []
+  const entriesBySession = new Map<string, Entry[]>()
+  for (const e of weekEntries) entriesBySession.set(e.sessionId, [...(entriesBySession.get(e.sessionId) ?? []), e])
+  const [eqs, weekSets] = await Promise.all([
+    resolveEquipmentMany(weekEntries.map((e) => e.equipmentId)),
+    loadSetsByEntry(weekEntries.map((e) => e.id)),
+  ])
+
   const byEquipment = new Map<string, true>()
   const vol = new Map<Muscle, MuscleVolume & { sessionIds: Set<string> }>()
   const guessed = new Map<string, { name: string; part: BodyPart; c: Contribution }>()
@@ -103,14 +82,13 @@ export async function buildWeeklyReview(weekStart: string): Promise<WeeklyReview
   let rirMissing = 0
 
   for (const s of sessions) {
-    const entries = (await db.entries.where('sessionId').equals(s.id).toArray()).filter((e) => e.status === 'done' || e.status === 'stopped')
-    for (const e of entries) {
-      const eq = await resolveEquipment(e.equipmentId)
+    for (const e of entriesBySession.get(s.id) ?? []) {
+      const eq = eqs.get(e.equipmentId)
       if (!eq) continue
       byEquipment.set(e.equipmentId, true)
       const part = eq.exercise.bodyPart
       if (eq.loadType !== 'cardio') {
-        const n = (await db.sets.where('entryId').equals(e.id).toArray()).filter((x) => (x.reps ?? 0) > 0).length
+        const n = (weekSets.get(e.id) ?? []).filter((x) => (x.reps ?? 0) > 0).length
         const { c, guessed: g } = contributionOf(eq.name, part)
         if (g) guessed.set(eq.name, { name: eq.name, part, c })
         for (const [m, share] of Object.entries(c) as [Muscle, number][]) {
@@ -130,17 +108,25 @@ export async function buildWeeklyReview(weekStart: string): Promise<WeeklyReview
   }
 
   const exercises: ExerciseReview[] = []
+  const past = await loadHistory([...byEquipment.keys()])
+  // 이번 주 마지막 수행까지의 순서. 비교와 정체 판단에는 마지막 4회만 쓰므로 그 세트만 읽는다.
+  const timelines = new Map<string, TimelineItem[]>()
   for (const equipmentId of byEquipment.keys()) {
-    const eq = await resolveEquipment(equipmentId)
+    const eq = eqs.get(equipmentId)
     if (!eq || eq.loadType === 'cardio') continue
-    const history = await performancesOf(equipmentId)
-    const upto = history.filter((p) => p.date <= weekEnd)
-    const thisWeek = upto.filter((p) => p.date >= weekStart)
-    const cur = thisWeek[thisWeek.length - 1]
-    if (!cur) continue
-    // 이번 주 마지막 수행을 바로 직전 수행과 비교한다. 주 2회 하는 종목은 같은 주 안의 직전 수행이 비교 대상이 된다.
-    const prev = upto[upto.indexOf(cur) - 1]
-    const status = cur.painArea || thisWeek.some((p) => p.painArea) ? 'pain' : compare(prev, cur, eq.loadType)
+    timelines.set(equipmentId, past.timeline(equipmentId).filter((x) => x.session.date <= weekEnd))
+  }
+  await past.loadSets([...timelines.values()].flatMap((t) => t.slice(-4)))
+  for (const [equipmentId, upto] of timelines) {
+    const eq = eqs.get(equipmentId)!
+    const thisWeek = upto.filter((x) => x.session.date >= weekStart)
+    if (!thisWeek.length) continue
+    // thisWeek은 upto의 끝부분이므로 이번 주 마지막 수행(cur)은 upto의 마지막이다.
+    // 주 2회 하는 종목은 같은 주 안의 직전 수행이 비교 대상(prev)이 된다.
+    const tail = upto.slice(-4).map((x) => past.performance(x))
+    const cur = tail[tail.length - 1]
+    const prev = tail.length >= 2 ? tail[tail.length - 2] : undefined
+    const status = cur.painArea || thisWeek.some((x) => x.entry.painArea) ? 'pain' : compare(prev, cur, eq.loadType)
     const t = nextTarget(cur, eq.loadType, eq.step, eq.name)
     exercises.push({
       eq,
@@ -148,7 +134,8 @@ export async function buildWeeklyReview(weekStart: string): Promise<WeeklyReview
       prev,
       cur,
       status,
-      stalled: isStalled(upto, eq.loadType),
+      // 마지막 4회만 넘겨도 같다(4회 미만이면 정체 아님, 아니면 마지막 4회로 판단).
+      stalled: isStalled(tail, eq.loadType),
       target: t.action === 'none' ? undefined : t,
     })
   }

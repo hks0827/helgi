@@ -16,12 +16,13 @@ const root = createRoot(document.getElementById('root')!)
  */
 db.open().then(
   () => {
-    startSync()
     root.render(
       <StrictMode>
         <App />
       </StrictMode>,
     )
+    // 첫 화면을 먼저 그린다. 동기화 모듈(supabase-js)은 그 뒤에 따로 받아 온다.
+    startSync()
   },
   (err: Error) => {
     root.render(
