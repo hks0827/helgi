@@ -2,11 +2,14 @@ import { useState } from 'react'
 import { PAIN_AREAS, type LoadType, type Side } from '../db.ts'
 import { compatible, defaultDraft, isWeight, summaryShort, type SetDraft } from '../lib/format.ts'
 import { saveEntry } from '../lib/records.ts'
+import { targetLabel } from '../lib/progression.ts'
 import type { EntryRow } from '../lib/summary.ts'
 import { monthDay } from '../lib/dates.ts'
 import { Chips } from './Chips.tsx'
 import { Sheet } from './Sheet.tsx'
 import { Stepper } from './Stepper.tsx'
+
+const RIR_OPTIONS = ['0', '1', '2', '3', '4', '5']
 
 function initialDrafts(row: EntryRow): SetDraft[] {
   if (row.sets.length > 0) return row.sets
@@ -46,6 +49,7 @@ export function EntryEditor({ row, onSaved }: { row: EntryRow; onSaved: () => vo
   const [done, setDone] = useState(Math.max(0, init.length - 1))
   const [pain, setPain] = useState<string | undefined>()
   const [note, setNote] = useState(row.entry.note ?? '')
+  const [rir, setRir] = useState<number | undefined>(row.entry.rir)
 
   const unilateral = row.eq.exercise.unilateral
   const drafts = (): SetDraft[] => perSet ?? Array.from({ length: count }, () => ({ ...base }))
@@ -53,7 +57,7 @@ export function EntryEditor({ row, onSaved }: { row: EntryRow; onSaved: () => vo
   const isCardio = loadType === 'cardio'
 
   const finish = async (sets: SetDraft[]) => {
-    await saveEntry(row.entry.id, sets, 'done', { note: note.trim() || undefined })
+    await saveEntry(row.entry.id, sets, 'done', { note: note.trim() || undefined, rir })
     onSaved()
   }
 
@@ -66,6 +70,12 @@ export function EntryEditor({ row, onSaved }: { row: EntryRow; onSaved: () => vo
         </p>
       ) : (
         <p className="text-sm text-slate-500">이 기구의 첫 기록입니다.</p>
+      )}
+      {row.target && (
+        <p className="rounded-lg bg-emerald-500/10 p-2 text-sm text-emerald-300">
+          이번 목표: {targetLabel(row.target)}
+          <span className="block text-xs text-emerald-300/70">{row.target.reason}</span>
+        </p>
       )}
       {row.pain && (
         <p className="rounded-lg bg-amber-500/15 p-2 text-sm text-amber-300">
@@ -105,6 +115,18 @@ export function EntryEditor({ row, onSaved }: { row: EntryRow; onSaved: () => vo
           >
             + 세트 추가
           </button>
+        </div>
+      )}
+
+      {!isCardio && (
+        <div>
+          <p className="mb-1 text-xs text-slate-400">마지막 세트 RIR(더 할 수 있었던 횟수, 선택)</p>
+          <Chips
+            options={RIR_OPTIONS}
+            selected={rir == null ? [] : [String(rir)]}
+            labels={{ '5': '5+' }}
+            onToggle={(v) => setRir(rir === Number(v) ? undefined : Number(v))}
+          />
         </div>
       )}
 

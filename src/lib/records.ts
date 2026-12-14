@@ -165,7 +165,7 @@ export async function saveEntry(
   entryId: string,
   drafts: SetDraft[],
   status: Exclude<EntryStatus, 'pending'>,
-  extra: { painArea?: string; note?: string } = {},
+  extra: { painArea?: string; note?: string; rir?: number } = {},
 ): Promise<void> {
   const t = now()
   const sets: SetRecord[] = drafts.map((d, index) => ({
@@ -187,6 +187,7 @@ export async function saveEntry(
       status,
       painArea: extra.painArea,
       note: extra.note,
+      rir: extra.rir,
       completedAt: t,
       updatedAt: t,
     })

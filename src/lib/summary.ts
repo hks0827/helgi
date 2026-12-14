@@ -1,6 +1,8 @@
 import { db, type Entry, type Session } from '../db.ts'
 import { SLOT_LABEL, monthDay, weekdayKo } from './dates.ts'
 import { summaryKo, toDraft, type SetDraft } from './format.ts'
+import type { Target } from './progression.ts'
+import { targetFor } from './weekly.ts'
 import { getLastRecord, getRecentPain, resolveEquipment, setsOf, type LastRecord, type ResolvedEquipment } from './records.ts'
 
 export interface EntryRow {
@@ -9,6 +11,8 @@ export interface EntryRow {
   sets: SetDraft[]
   last?: LastRecord
   pain?: { painArea: string; note?: string; date: string }
+  /** 이중 진행 규칙으로 계산한 이번 목표 */
+  target?: Target
 }
 
 /** 세션의 종목 줄과 각 줄의 직전 기록, 통증 경고를 함께 불러온다. */
@@ -23,6 +27,7 @@ export async function loadRows(sessionId: string, withHistory: boolean): Promise
     if (withHistory) {
       row.last = await getLastRecord(entry.equipmentId, sessionId)
       row.pain = await getRecentPain(eq.exercise.id, sessionId)
+      row.target = await targetFor(eq, sessionId)
     }
     rows.push(row)
   }
