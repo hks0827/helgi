@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { PAIN_AREAS, type LoadType, type Side } from '../db.ts'
 import { compatible, defaultDraft, isWeight, summaryShort, type SetDraft } from '../lib/format.ts'
 import { saveEntry } from '../lib/records.ts'
-import { targetLabel } from '../lib/progression.ts'
+import { targetLabel, type Target } from '../lib/progression.ts'
 import type { EntryRow } from '../lib/summary.ts'
 import { monthDay } from '../lib/dates.ts'
 import { Chips } from './Chips.tsx'
@@ -56,6 +56,16 @@ export function EntryEditor({ row, onSaved }: { row: EntryRow; onSaved: () => vo
   const lastUsable = row.last?.entry.status === 'done' && row.last.sets.length > 0 && compatible(row.last.sets, loadType)
   const isCardio = loadType === 'cardio'
 
+  /** 입력 칸을 목표 부하, 반복, 세트로 바꾼다. 단위는 기구 단위 그대로(환산 없음). */
+  const applyTarget = (t: Target) => {
+    const next: SetDraft = { ...base, reps: t.reps }
+    if (isWeight(loadType)) Object.assign(next, { weight: t.load, unit: loadType })
+    else if (loadType === 'pin') next.pin = t.load
+    setBase(next)
+    setCount(t.sets)
+    setPerSet(null)
+  }
+
   const finish = async (sets: SetDraft[]) => {
     await saveEntry(row.entry.id, sets, 'done', { note: note.trim() || undefined, rir })
     onSaved()
@@ -72,10 +82,17 @@ export function EntryEditor({ row, onSaved }: { row: EntryRow; onSaved: () => vo
         <p className="text-sm text-slate-500">이 기구의 첫 기록입니다.</p>
       )}
       {row.target && (
-        <p className="rounded-lg bg-emerald-500/10 p-2 text-sm text-emerald-300">
-          이번 목표: {targetLabel(row.target)}
-          <span className="block text-xs text-emerald-300/70">{row.target.reason}</span>
-        </p>
+        <div className="flex items-start justify-between gap-2 rounded-lg bg-emerald-500/10 p-2 text-sm text-emerald-300">
+          <p>
+            {row.target.source === 'coach' ? '코치 목표' : '이번 목표'}: {targetLabel(row.target)}
+            <span className="block text-xs text-emerald-300/70">{row.target.reason}</span>
+          </p>
+          {!isCardio && (
+            <button className="shrink-0 rounded-md bg-emerald-500/20 px-2 py-1 text-xs" onClick={() => applyTarget(row.target!)}>
+              목표로 채우기
+            </button>
+          )}
+        </div>
       )}
       {row.pain && (
         <p className="rounded-lg bg-amber-500/15 p-2 text-sm text-amber-300">

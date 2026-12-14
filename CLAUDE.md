@@ -19,5 +19,16 @@
 
 ## 클라우드 접속
 
-`scripts/helgi.ts`는 `HELGI_SUPABASE_URL`, `HELGI_SUPABASE_KEY`, `HELGI_EMAIL`, `HELGI_PASSWORD` 환경 변수(또는 `.env.local`)가 필요하다.
+`scripts/helgi.ts`는 로그인용 `HELGI_EMAIL`/`HELGI_PASSWORD` 또는 `HELGI_SUPABASE_EMAIL`/`HELGI_SUPABASE_PASSWORD`가 필요하다(또는 `.env.local`). URL과 publishable key는 없으면 배포 앱과 같은 공개 값을 쓴다. `npm run helgi`로 실행하면 Node가 HTTPS 프록시를 따른다(NODE_USE_ENV_PROXY=1).
 앱과 같은 계정으로 로그인하므로 RLS가 적용된다. 분석용 SQL 뷰는 `supabase/schema.sql`의 `helgi_log`(세트 단위 기록), `helgi_catalog`, `helgi_checkins`(체감), `helgi_inbody`(체성분).
+
+## 일요일 주간 점검
+
+예약 작업이 매주 일요일 저녁(한국 시간)에 실행한다. 코치 규칙은 `.claude/agents/helgi-coach.md`와 `docs/coach/knowledge.md`(K16).
+
+1. `npm run helgi -- review`: 이번 주(월~일) 점검. 앱 점검 탭과 같은 코드로 계산한다. 다른 주는 `--week 2026-12-14`.
+2. `npm run helgi -- log --days 7`, `npm run helgi -- body --days 28`: 세부 기록, 체감, 인바디.
+3. 다음 주 목표를 `docs/coach/targets-format.md` 형식으로 쓰고 `npm run helgi -- targets 파일 --dry-run` 후 저장. 앱 운동 화면에 "코치 목표"로 뜬다. 저장된 목표 확인은 `npm run helgi -- targets-list`.
+4. 결과를 사용자에게 보고한다: 과부하율, 종목별 진행, 근육별 세트 중 범위 밖, 통증·피로, 다음 주 목표와 이유.
+
+클라우드에 접속할 수 없으면 `review --file 백업.json`으로 계산하고, 목표는 파일 내용을 그대로 보고한다.

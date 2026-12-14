@@ -20,10 +20,10 @@ create table if not exists public.helgi_rows (
 );
 
 -- 앱이 쓰는 테이블 이름만 받는다. 앱에 테이블이 늘면 이 목록을 고치고 이 파일을 다시 실행한다.
--- (2026-12-14 checkins, inbody 추가)
+-- (2026-12-14 checkins, inbody 추가, 2026-12-15 targets 추가)
 alter table public.helgi_rows drop constraint if exists helgi_rows_tbl_check;
 alter table public.helgi_rows add constraint helgi_rows_tbl_check
-  check (tbl in ('gyms', 'exercises', 'equipment', 'sessions', 'entries', 'sets', 'checkins', 'inbody'));
+  check (tbl in ('gyms', 'exercises', 'equipment', 'sessions', 'entries', 'sets', 'checkins', 'inbody', 'targets'));
 
 create index if not exists helgi_rows_user_seq on public.helgi_rows (user_id, seq);
 create index if not exists helgi_rows_user_tbl on public.helgi_rows (user_id, tbl) where not deleted;

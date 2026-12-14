@@ -1,7 +1,7 @@
 import { db, type BodyPart, type Entry, type InBody } from '../db.ts'
 import { summarizeFeel, type WeekFeel } from './body.ts'
 import { parseDateStr, toDateStr } from './dates.ts'
-import { compare, isStalled, nextTarget, type Performance, type ProgressStatus, type Target } from './progression.ts'
+import { compare, fromCoach, isStalled, nextTarget, type Performance, type ProgressStatus, type Target } from './progression.ts'
 import { contributionOf, MUSCLES, type Contribution, type Muscle } from './muscles.ts'
 import { loadHistory, loadSetsByEntry, resolveEquipmentMany, type TimelineItem } from './history.ts'
 import type { ResolvedEquipment } from './records.ts'
@@ -143,6 +143,12 @@ export async function buildWeeklyReview(weekStart: string): Promise<WeeklyReview
       stalled: isStalled(tail, eq.loadType),
       target: t.action === 'none' ? undefined : t,
     })
+  }
+  // 다음 주 코치 목표가 저장돼 있으면 규칙 목표 대신 보여 준다.
+  const nextCoach = new Map((await db.targets.where('weekStart').equals(addDays(weekStart, 7)).toArray()).map((t) => [t.equipmentId, t]))
+  for (const x of exercises) {
+    const ct = nextCoach.get(x.eq.equipment.id)
+    if (ct) x.target = fromCoach(ct, x.eq.loadType, x.eq.name)
   }
   exercises.sort((a, b) => RANK[a.status] - RANK[b.status] || a.eq.name.localeCompare(b.eq.name))
 

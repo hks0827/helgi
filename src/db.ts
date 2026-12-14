@@ -151,8 +151,31 @@ export interface InBody extends Timestamps {
   note?: string
 }
 
+/**
+ * 코치가 주간 점검에서 정한 기구별 목표(K16.4). 그 주(weekStart의 월~일) 운동 화면의 "이번 목표"로 쓰이며,
+ * 앱 규칙(이중 진행)으로 계산한 목표보다 우선한다. id는 `${weekStart}:${equipmentId}`로 같은 주·기구에 하나만 둔다.
+ * 앱은 읽기만 하고, 쓰기는 코치(CLI)가 한다.
+ */
+export interface CoachTarget extends Timestamps {
+  id: string
+  /** 적용 주의 월요일 YYYY-MM-DD */
+  weekStart: string
+  equipmentId: string
+  /** 무게(kg/lb) 또는 핀 번호. 맨몸은 없음 */
+  load?: number
+  /** 세트당 목표 반복 */
+  reps: number
+  sets: number
+  rirMin?: number
+  rirMax?: number
+  /** 목표의 이유(코치 설명) */
+  reason: string
+  /** 근거 규칙 번호(K6.2 등) */
+  rules?: string[]
+}
+
 /** 클라우드와 동기화하는 테이블. 순서는 의미 없다. */
-export const SYNCED_TABLES = ['gyms', 'exercises', 'equipment', 'sessions', 'entries', 'sets', 'checkins', 'inbody'] as const
+export const SYNCED_TABLES = ['gyms', 'exercises', 'equipment', 'sessions', 'entries', 'sets', 'checkins', 'inbody', 'targets'] as const
 export type SyncedTable = (typeof SYNCED_TABLES)[number]
 const isSynced = (name: string): name is SyncedTable => (SYNCED_TABLES as readonly string[]).includes(name)
 
@@ -174,6 +197,7 @@ class HelgiDB extends Dexie {
   sets!: EntityTable<SetRecord, 'id'>
   checkins!: EntityTable<Checkin, 'id'>
   inbody!: EntityTable<InBody, 'id'>
+  targets!: EntityTable<CoachTarget, 'id'>
   outbox!: EntityTable<OutboxItem, 'key'>
 
   constructor() {
@@ -189,6 +213,8 @@ class HelgiDB extends Dexie {
     this.version(2).stores({ outbox: 'key, at' })
     // v3: 체감 기록과 체성분. 새 테이블만 더하므로 기존 데이터 변환(upgrade)은 없다.
     this.version(3).stores({ checkins: 'id, date, sessionId', inbody: 'id, date' })
+    // v4: 코치 목표. 새 테이블만 더한다.
+    this.version(4).stores({ targets: 'id, weekStart, equipmentId' })
     this.use(outboxMiddleware)
   }
 }

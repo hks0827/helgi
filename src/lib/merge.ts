@@ -1,4 +1,4 @@
-import type { Checkin, Entry, Equipment, Exercise, Gym, InBody, Session, SetRecord, SyncedTable } from '../db.ts'
+import type { CoachTarget, Checkin, Entry, Equipment, Exercise, Gym, InBody, Session, SetRecord, SyncedTable } from '../db.ts'
 
 /**
  * 기기, 클라우드, 가져오기 파일이 공유하는 데이터 묶음. 백업 JSON의 data와 같은 모양이다.
@@ -13,9 +13,10 @@ export interface Dataset {
   sets: SetRecord[]
   checkins: Checkin[]
   inbody: InBody[]
+  targets: CoachTarget[]
 }
 
-export const TABLE_NAMES: readonly SyncedTable[] = ['gyms', 'exercises', 'equipment', 'sessions', 'entries', 'sets', 'checkins', 'inbody']
+export const TABLE_NAMES: readonly SyncedTable[] = ['gyms', 'exercises', 'equipment', 'sessions', 'entries', 'sets', 'checkins', 'inbody', 'targets']
 
 export interface Backup {
   app: 'helgi'
@@ -33,6 +34,7 @@ export const emptyDataset = (): Dataset => ({
   sets: [],
   checkins: [],
   inbody: [],
+  targets: [],
 })
 
 /** 헬기 백업 JSON을 읽는다. 일부 테이블이 빠진 파일(예: 헬스장과 기구만)도 허용한다. */
@@ -202,6 +204,15 @@ export function planMerge(current: Dataset, incoming: Dataset): MergePlan {
     if (inbodyKeys.has(b.id) || inbodyKeys.has(b.date)) continue
     inbodyKeys.add(b.id).add(b.date)
     add.inbody.push(b)
+  }
+  // 코치 목표: 기구가 이 데이터에 있고 같은 id가 없을 때만. 기구 id는 합친 결과로 바꾼다.
+  const targetIds = new Set(current.targets.map((t) => t.id))
+  for (const t of incoming.targets) {
+    const equipmentId = eqMap.get(t.equipmentId) ?? t.equipmentId
+    const id = `${t.weekStart}:${equipmentId}`
+    if (targetIds.has(id)) continue
+    targetIds.add(id)
+    add.targets.push({ ...t, id, equipmentId })
   }
 
   return { add, created, sessions: add.sessions.length, duplicates, checkins: add.checkins.length, inbody: add.inbody.length }

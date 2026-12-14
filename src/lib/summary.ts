@@ -1,7 +1,8 @@
 import { db, type Checkin, type Entry, type Session } from '../db.ts'
 import { SLOT_LABEL, monthDay, weekdayKo } from './dates.ts'
 import { checkinLine, summaryKo, toDraft, type SetDraft } from './format.ts'
-import { nextTarget, type Target } from './progression.ts'
+import { fromCoach, nextTarget, type Target } from './progression.ts'
+import { weekStartOf } from './weekly.ts'
 import { loadHistory, loadSetsByEntry, resolveEquipmentMany, type LastRecord } from './history.ts'
 import type { ResolvedEquipment } from './records.ts'
 
@@ -11,7 +12,7 @@ export interface EntryRow {
   sets: SetDraft[]
   last?: LastRecord
   pain?: { painArea: string; note?: string; date: string }
-  /** 이중 진행 규칙으로 계산한 이번 목표 */
+  /** 이번 목표. 이번 주 코치 목표가 있으면 그것, 없으면 이중 진행 규칙으로 계산 */
   target?: Target
 }
 
@@ -41,11 +42,17 @@ export async function loadRows(sessionId: string, withHistory: boolean): Promise
       }),
     )
     await history.loadSets([...past.values()].flatMap((p) => [p.latest, p.lastPerf]))
+    // 코치 목표는 세션 날짜가 속한 주의 것을 쓴다.
+    const session = await db.sessions.get(sessionId)
+    const coach = session ? await db.targets.where('weekStart').equals(weekStartOf(session.date)).toArray() : []
+    const coachByEq = new Map(coach.map((t) => [t.equipmentId, t]))
     withPast = (row) => {
       const { latest, lastPerf } = past.get(row.eq.equipment.id)!
       row.last = latest && history.lastRecord(latest)
       row.pain = history.recentPain(siblings.get(row.eq.exercise.id) ?? [])
-      if (lastPerf) {
+      const ct = coachByEq.get(row.eq.equipment.id)
+      if (ct) row.target = fromCoach(ct, row.eq.loadType, row.eq.name)
+      else if (lastPerf) {
         const t = nextTarget(history.performance(lastPerf), row.eq.loadType, row.eq.step, row.eq.name)
         if (t.action !== 'none') row.target = t
       }
