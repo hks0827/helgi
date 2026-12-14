@@ -133,7 +133,7 @@ export function SessionPage() {
       <AddEntrySheet
         open={adding}
         gymId={session.gymId}
-        bodyParts={session.bodyParts}
+        bodyParts={priorityParts(rows, session.bodyParts)}
         onClose={() => setAdding(false)}
         onPick={async (equipmentId) => {
           const entryId = await addEntry(id, equipmentId)
@@ -143,6 +143,20 @@ export function SessionPage() {
       />
     </div>
   )
+}
+
+/**
+ * 종목 추가 목록에서 앞에 둘 부위 순서. 방금 추가한 종목의 부위가 가장 앞이고,
+ * 그다음 이번 운동에서 한 다른 부위, 시작할 때 고른 부위 순이다. 나머지 부위는 원래 순서를 따른다.
+ */
+function priorityParts(rows: { entry: { createdAt: number }; eq: { exercise: Exercise } }[], sessionParts: string[]): string[] {
+  const recent = [...rows].sort((a, b) => b.entry.createdAt - a.entry.createdAt).map((r) => r.eq.exercise.bodyPart as string)
+  return [...new Set([...recent, ...sessionParts])]
+}
+
+const rank = (parts: string[], part: string) => {
+  const i = parts.indexOf(part)
+  return i < 0 ? parts.length : i
 }
 
 function AddEntrySheet({
@@ -169,8 +183,8 @@ function AddEntrySheet({
   const filtered = (items ?? [])
     .filter((x) => matchesQuery(x.ex, query))
     .sort((a, b) => {
-      const pa = bodyParts.includes(a.ex.bodyPart) ? 0 : 1
-      const pb = bodyParts.includes(b.ex.bodyPart) ? 0 : 1
+      const pa = rank(bodyParts, a.ex.bodyPart)
+      const pb = rank(bodyParts, b.ex.bodyPart)
       if (pa !== pb) return pa - pb
       const ba = BODY_PARTS.indexOf(a.ex.bodyPart)
       const bb = BODY_PARTS.indexOf(b.ex.bodyPart)
