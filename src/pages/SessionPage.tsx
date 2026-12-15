@@ -37,7 +37,8 @@ export function SessionPage() {
     const pending = rows.filter((r) => r.entry.status === 'pending').length
     if (pending > 0 && !window.confirm(`기록하지 않은 종목 ${pending}개는 빼고 끝낼까요?`)) return
     await endSession(id)
-    navigate(`/session/${id}/summary`)
+    // 끝난 운동 화면은 요약으로 튕기므로, 기록에 남기지 않고 요약으로 바꾼다(뒤로 가기가 막히지 않게).
+    navigate(`/session/${id}/summary`, { replace: true })
   }
 
   return (
@@ -123,7 +124,7 @@ export function SessionPage() {
           onClick={async () => {
             if (!window.confirm('진행 중인 이 운동 기록을 삭제할까요?')) return
             await deleteSession(id)
-            navigate('/history')
+            navigate('/history', { replace: true })
           }}
         >
           기록 삭제

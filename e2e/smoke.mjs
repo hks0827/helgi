@@ -4,7 +4,8 @@
  * 1. 옛 기기 DB(v1 스키마, 기록 1개)에서 최신 버전으로 업그레이드되어 기록이 보이는가
  * 2. 헬스장 선택 -> 지난번 루틴 불러오기 -> 기록 -> 종목 추가 -> 종료 -> 요약
  * 3. 다시 열어 수정 -> 종료, 기록 삭제, 진행 중 기록 삭제
- * 4. 그동안 화면 오류나 앱 오류 기록이 하나도 없는가
+ * 4. 휴대폰 뒤로 가기: 시트는 닫히고 화면은 남는다, 요약에서 뒤로 가도 끝난 운동 화면으로 튕기지 않는다
+ * 5. 그동안 화면 오류나 앱 오류 기록이 하나도 없는가
  *
  * 사용: npm run build && npm run e2e   (BASE_PATH로 빌드했다면 같은 값으로 실행)
  */
@@ -113,6 +114,19 @@ try {
   await page.getByText('레그 익스텐션').first().waitFor()
   check((await text()).includes('지난번'), '지난번 기록이 보이지 않음')
 
+  step = '뒤로 가기로 시트 닫기'
+  const sessionUrl = page.url()
+  await page.locator('button', { hasText: '종목 추가' }).click()
+  await page.getByPlaceholder('이름이나 별칭으로 검색').waitFor()
+  await page.waitForFunction(() => history.state?.usr?.sheet)
+  await page.goBack()
+  await page.getByPlaceholder('이름이나 별칭으로 검색').waitFor({ state: 'detached' })
+  check(page.url() === sessionUrl, `시트를 닫으려다 화면을 떠남: ${page.url()}`)
+  await page.locator('button', { hasText: '종목 추가' }).click()
+  await page.locator('button', { hasText: /^닫기$/ }).click()
+  await page.waitForTimeout(300)
+  check(page.url() === sessionUrl, `닫기 버튼 후 화면이 바뀜: ${page.url()}`)
+
   step = '기록과 종목 추가'
   await page.locator('button', { hasText: '이대로 완료' }).click()
   await page.locator('button', { hasText: '종목 추가' }).click()
@@ -126,6 +140,13 @@ try {
   await page.getByText('다시 열어 수정').waitFor()
   check((await text()).includes('바벨 컬'), '요약에 추가한 종목이 없음')
   const summaryUrl = page.url()
+
+  step = '요약에서 뒤로 가기'
+  await page.goBack()
+  await page.waitForTimeout(500)
+  check(!/\/session\//.test(page.url()), `요약에서 뒤로 갔는데 운동 화면에 갇힘: ${page.url()}`)
+  await page.goto(summaryUrl)
+  await page.getByText('다시 열어 수정').waitFor()
 
   step = '다시 열어 수정'
   await page.locator('button', { hasText: '다시 열어 수정' }).click()
@@ -144,6 +165,11 @@ try {
   await page.goto(`${APP}#/`)
   await page.locator('button', { hasText: '회사' }).first().click()
   await page.locator('button', { hasText: /^시작$/ }).click()
+  await page.waitForURL(/#\/session\/[^/]+$/)
+  await page.goBack()
+  await page.waitForURL((u) => u.hash === '#/' || u.hash === '', { timeout: 5000 })
+  check(!(await page.getByPlaceholder('이름이나 별칭으로 검색').count()), '홈에 시트가 남아 있음')
+  await page.goForward()
   await page.waitForURL(/#\/session\/[^/]+$/)
   await page.locator('button', { hasText: '기록 삭제' }).click()
   await page.waitForURL(/#\/history$/)
