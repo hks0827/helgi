@@ -45,7 +45,7 @@ export function GymDetail() {
     if (!window.confirm(`${gym.name} 헬스장을 삭제할까요?`)) return
     try {
       await deleteGym(gym.id)
-      navigate('/gyms')
+      navigate('/gyms', { replace: true })
     } catch (e) {
       window.alert((e as Error).message)
     }

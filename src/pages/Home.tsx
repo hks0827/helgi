@@ -31,7 +31,8 @@ export function Home() {
   const start = async () => {
     if (!picked) return
     const id = await startSession({ gymId: picked.id, slot, bodyParts: parts })
-    navigate(`/session/${id}`)
+    // 시작 시트가 쌓아 둔 기록 자리를 운동 화면으로 바꾼다. 운동 화면에서 뒤로 가면 홈으로 온다.
+    navigate(`/session/${id}`, { replace: true })
   }
 
   return (

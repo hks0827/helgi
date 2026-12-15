@@ -58,7 +58,7 @@ export function Summary() {
           onClick={async () => {
             try {
               await reopenSession(id)
-              navigate(`/session/${id}`)
+              navigate(`/session/${id}`, { replace: true })
             } catch (e) {
               window.alert((e as Error).message)
             }
@@ -71,7 +71,7 @@ export function Summary() {
           onClick={async () => {
             if (!window.confirm('이 운동 기록을 삭제할까요?')) return
             await deleteSession(id)
-            navigate('/history')
+            navigate('/history', { replace: true })
           }}
         >
           기록 삭제
