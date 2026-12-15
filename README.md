@@ -24,6 +24,7 @@ npm install
 npm run dev      # 개발 서버
 npm run build    # 타입 체크 + 프로덕션 빌드
 npm run lint
+npm run e2e      # 빌드 결과로 핵심 흐름 시험(옛 DB 업그레이드, 시작, 기록, 종료, 수정, 삭제). CI가 배포 전에 실행
 ```
 
 스택: React 19, TypeScript, Vite, Tailwind CSS v4, Dexie(IndexedDB), vite-plugin-pwa, React Router(HashRouter).

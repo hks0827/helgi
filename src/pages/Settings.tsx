@@ -3,6 +3,7 @@ import { downloadBackup, importBackup, mergeBackup } from '../lib/backup.ts'
 import { describePlan } from '../lib/format.ts'
 import { isPersisted, requestPersistentStorage } from '../lib/storage.ts'
 import { SyncSection } from '../components/SyncSection.tsx'
+import { RecentErrors } from '../components/RecentErrors.tsx'
 
 export function Settings() {
   const [persisted, setPersisted] = useState<boolean | null>(null)
@@ -35,6 +36,7 @@ export function Settings() {
       </section>
 
       <SyncSection />
+      <RecentErrors />
 
       <section className="space-y-2 rounded-xl bg-slate-900 p-4">
         <h2 className="font-semibold">JSON 붙여넣기로 가져오기</h2>

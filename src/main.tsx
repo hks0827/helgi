@@ -5,7 +5,10 @@ import App from './App.tsx'
 import { db } from './db.ts'
 import { requestPersistentStorage } from './lib/storage.ts'
 import { startSync } from './lib/sync.ts'
+import { installErrorHandlers, isStaleAppError, recordError, reloadOnNewVersion, reloadOnce } from './lib/errors.ts'
 
+installErrorHandlers()
+reloadOnNewVersion()
 void requestPersistentStorage()
 
 const root = createRoot(document.getElementById('root')!)
@@ -25,6 +28,8 @@ db.open().then(
     startSync()
   },
   (err: Error) => {
+    if (isStaleAppError(err)) return reloadOnce('DB 열기', err)
+    recordError('DB 열기', err)
     root.render(
       <main className="mx-auto max-w-md space-y-3 p-6 text-sm">
         <h1 className="text-lg font-semibold text-rose-400">기록 저장소를 열지 못했습니다</h1>

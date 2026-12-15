@@ -1,0 +1,167 @@
+/**
+ * 핵심 흐름 자동 시험. 배포 전에 CI에서 실행하고, 하나라도 실패하면 배포하지 않는다.
+ *
+ * 1. 옛 기기 DB(v1 스키마, 기록 1개)에서 최신 버전으로 업그레이드되어 기록이 보이는가
+ * 2. 헬스장 선택 -> 지난번 루틴 불러오기 -> 기록 -> 종목 추가 -> 종료 -> 요약
+ * 3. 다시 열어 수정 -> 종료, 기록 삭제, 진행 중 기록 삭제
+ * 4. 그동안 화면 오류나 앱 오류 기록이 하나도 없는가
+ *
+ * 사용: npm run build && npm run e2e   (BASE_PATH로 빌드했다면 같은 값으로 실행)
+ */
+import { spawn } from 'node:child_process'
+import { chromium } from 'playwright'
+
+const BASE = process.env.BASE_PATH ?? '/'
+const PORT = 4300 + Math.floor(Math.random() * 500)
+const ORIGIN = `http://127.0.0.1:${PORT}`
+const APP = `${ORIGIN}${BASE}`
+
+const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', String(PORT), '--strictPort', '--host', '127.0.0.1'], { stdio: 'pipe' })
+const stop = () => server.kill()
+process.on('exit', stop)
+
+async function waitForServer() {
+  for (let i = 0; i < 100; i++) {
+    try {
+      if ((await fetch(APP)).ok) return
+    } catch {
+      // 아직 뜨지 않음
+    }
+    await new Promise((r) => setTimeout(r, 200))
+  }
+  throw new Error('미리보기 서버가 뜨지 않았습니다.')
+}
+
+let step = ''
+const problems = []
+function check(cond, msg) {
+  if (!cond) throw new Error(`[${step}] ${msg}`)
+}
+
+await waitForServer()
+const browser = await chromium.launch()
+const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`))
+page.on('console', (m) => {
+  if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) problems.push(`console: ${m.text()}`)
+})
+page.on('dialog', (d) => d.accept())
+await page.route(`${ORIGIN}/__seed`, (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>seed</title>' }))
+const text = async () => (await page.locator('main').innerText()).replace(/\s+/g, ' ')
+
+try {
+  step = '옛 DB 업그레이드'
+  await page.goto(`${ORIGIN}/__seed`)
+  await page.evaluate(async () => {
+    const day = 86400000
+    const t = Date.now() - day
+    const date = new Date(t + 9 * 3600000).toISOString().slice(0, 10)
+    const rows = {
+      gyms: [{ id: 'g1', name: '회사', order: 0, createdAt: t, updatedAt: t }],
+      exercises: [
+        { id: 'x1', name: '레그 익스텐션', aliases: [], bodyPart: '하체', unilateral: false, createdAt: t, updatedAt: t },
+        { id: 'x2', name: '바벨 컬', aliases: [], bodyPart: '팔', unilateral: false, createdAt: t, updatedAt: t },
+      ],
+      equipment: [
+        { id: 'q1', gymId: 'g1', exerciseId: 'x1', loadType: 'kg', step: 5, order: 0, active: true, createdAt: t, updatedAt: t },
+        { id: 'q2', gymId: 'g1', exerciseId: 'x2', loadType: 'kg', step: 2.5, order: 1, active: true, createdAt: t, updatedAt: t },
+      ],
+      sessions: [{ id: 's1', date, slot: 'lunch', gymId: 'g1', bodyParts: ['하체'], startedAt: t, endedAt: t + 3600000, createdAt: t, updatedAt: t }],
+      entries: [{ id: 'e1', sessionId: 's1', equipmentId: 'q1', order: 0, status: 'done', completedAt: t + 600000, createdAt: t, updatedAt: t }],
+      sets: [0, 1, 2].map((i) => ({ id: `t${i}`, entryId: 'e1', index: i, weight: 30, unit: 'kg', reps: 15, side: 'both' })),
+    }
+    const indexes = {
+      gyms: ['order'],
+      exercises: ['name'],
+      equipment: ['gymId', 'exerciseId', 'order'],
+      sessions: ['date', 'gymId', 'endedAt', 'startedAt'],
+      entries: ['sessionId', 'equipmentId', 'completedAt'],
+      sets: ['entryId'],
+    }
+    await new Promise((resolve, reject) => {
+      // Dexie version(1) = IndexedDB 버전 10
+      const req = indexedDB.open('helgi', 10)
+      req.onupgradeneeded = () => {
+        for (const [name, idx] of Object.entries(indexes)) {
+          const store = req.result.createObjectStore(name, { keyPath: 'id' })
+          for (const i of idx) store.createIndex(i, i)
+        }
+      }
+      req.onsuccess = () => {
+        const tx = req.result.transaction(Object.keys(rows), 'readwrite')
+        for (const [name, list] of Object.entries(rows)) for (const r of list) tx.objectStore(name).put(r)
+        tx.oncomplete = () => {
+          req.result.close()
+          resolve()
+        }
+        tx.onerror = () => reject(tx.error)
+      }
+      req.onerror = () => reject(req.error)
+    })
+  })
+  await page.goto(`${APP}#/history`)
+  await page.getByText('1종목').waitFor({ timeout: 10000 })
+  const version = await page.evaluate(() => new Promise((r) => (indexedDB.open('helgi').onsuccess = (e) => (r(e.target.result.version), e.target.result.close()))))
+  check(version >= 40, `DB 버전이 올라가지 않음: ${version}`)
+
+  step = '운동 시작과 지난번 루틴'
+  await page.goto(`${APP}#/`)
+  await page.locator('button', { hasText: '회사' }).first().click()
+  await page.locator('button', { hasText: /^하체$/ }).click()
+  await page.locator('button', { hasText: /^시작$/ }).click()
+  await page.waitForURL(/#\/session\/[^/]+$/)
+  await page.getByText('레그 익스텐션').first().waitFor()
+  check((await text()).includes('지난번'), '지난번 기록이 보이지 않음')
+
+  step = '기록과 종목 추가'
+  await page.locator('button', { hasText: '이대로 완료' }).click()
+  await page.locator('button', { hasText: '종목 추가' }).click()
+  await page.locator('ul.divide-y li button', { hasText: '바벨 컬' }).click()
+  await page.locator('button', { hasText: '이대로 완료' }).click()
+  await page.waitForTimeout(300)
+
+  step = '종료와 요약'
+  await page.locator('header button', { hasText: /^종료$/ }).click()
+  await page.waitForURL(/\/summary$/)
+  await page.getByText('다시 열어 수정').waitFor()
+  check((await text()).includes('바벨 컬'), '요약에 추가한 종목이 없음')
+  const summaryUrl = page.url()
+
+  step = '다시 열어 수정'
+  await page.locator('button', { hasText: '다시 열어 수정' }).click()
+  await page.waitForURL(/#\/session\/[^/]+$/)
+  await page.locator('header button', { hasText: /^종료$/ }).click()
+  await page.waitForURL(/\/summary$/)
+
+  step = '기록 삭제'
+  await page.goto(summaryUrl)
+  await page.locator('button', { hasText: '기록 삭제' }).click()
+  await page.waitForURL(/#\/history$/)
+  await page.waitForTimeout(300)
+  check(!(await text()).includes('2종목'), '삭제한 기록이 남아 있음')
+
+  step = '진행 중 기록 삭제'
+  await page.goto(`${APP}#/`)
+  await page.locator('button', { hasText: '회사' }).first().click()
+  await page.locator('button', { hasText: /^시작$/ }).click()
+  await page.waitForURL(/#\/session\/[^/]+$/)
+  await page.locator('button', { hasText: '기록 삭제' }).click()
+  await page.waitForURL(/#\/history$/)
+  await page.waitForTimeout(300)
+  check(!(await text()).includes('진행 중'), '진행 중 기록이 남아 있음')
+
+  step = '오류 기록 없음'
+  const logged = await page.evaluate(() => localStorage.getItem('helgi.errors'))
+  check(!logged || logged === '[]', `앱 오류 기록: ${logged}`)
+  check(problems.length === 0, problems.join('\n'))
+  console.log('e2e 통과')
+} catch (err) {
+  console.error(`e2e 실패: ${err.message}`)
+  if (problems.length) console.error(problems.join('\n'))
+  await page.screenshot({ path: 'e2e-failure.png' }).catch(() => {})
+  process.exitCode = 1
+} finally {
+  await browser.close()
+  stop()
+}
+process.exit()
