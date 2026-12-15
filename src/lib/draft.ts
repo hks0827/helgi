@@ -84,6 +84,8 @@ export interface DraftSet {
   pin?: number
   level?: number
   minutes?: number
+  /** 유산소 거리(km) */
+  km?: number
   reps?: number
   side?: Side
   /** 같은 세트를 몇 번 반복했는지. "15개 5세트"는 reps 15, count 5 */
@@ -95,7 +97,7 @@ export const isDraft = (v: unknown): v is Draft => (v as Draft)?.app === 'helgi-
 const DEFAULT_STEP: Record<LoadType, number> = { kg: 5, lb: 10, pin: 1, cardio: 1, bodyweight: 1 }
 
 function inferLoad(sets: DraftSet[] | undefined): LoadType {
-  const s = sets?.find((x) => x.pin != null || x.weight != null || x.level != null || x.minutes != null)
+  const s = sets?.find((x) => x.pin != null || x.weight != null || x.level != null || x.minutes != null || x.km != null)
   if (!s) return 'bodyweight'
   if (s.pin != null) return 'pin'
   if (s.weight != null) return s.unit === 'lb' ? 'lb' : 'kg'
@@ -229,6 +231,7 @@ export function draftToDataset(draft: Draft, current: Dataset, newId: () => stri
           } else if (eq.loadType === 'cardio') {
             if (ds.level != null) set.level = ds.level
             if (ds.minutes != null) set.durationSec = Math.round(ds.minutes * 60)
+            if (ds.km != null) set.distanceKm = ds.km
           }
           if (ds.reps != null) set.reps = ds.reps
           out.sets.push(set)

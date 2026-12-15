@@ -10,6 +10,7 @@ export interface SetDraft {
   pin?: number
   level?: number
   durationMin?: number
+  distanceKm?: number
   reps?: number
   side: Side
 }
@@ -21,6 +22,7 @@ export function toDraft(s: SetRecord): SetDraft {
     pin: s.pin,
     level: s.level,
     durationMin: s.durationSec != null ? Math.round((s.durationSec / 60) * 10) / 10 : undefined,
+    distanceKm: s.distanceKm,
     reps: s.reps,
     side: s.side,
   }
@@ -42,7 +44,7 @@ export function defaultDraft(loadType: LoadType, unilateral: boolean): SetDraft 
   }
 }
 
-/** 부하 표기만. "40kg", "90lb", "6번핀", "15단계 3분", 맨몸은 빈 문자열 */
+/** 부하 표기만. "40kg", "90lb", "6번핀", "15단계 3분 2.5km"(시간·거리는 있을 때만), 맨몸은 빈 문자열 */
 export function loadLabel(d: SetDraft, loadType: LoadType): string {
   switch (loadType) {
     case 'kg':
@@ -51,7 +53,9 @@ export function loadLabel(d: SetDraft, loadType: LoadType): string {
     case 'pin':
       return `${d.pin ?? 0}번핀`
     case 'cardio':
-      return `${d.level ?? 0}단계 ${fmtNum(d.durationMin ?? 0)}분`
+      return [`${d.level ?? 0}단계`, d.durationMin ? `${fmtNum(d.durationMin)}분` : '', d.distanceKm ? `${fmtNum(d.distanceKm)}km` : '']
+        .filter(Boolean)
+        .join(' ')
     case 'bodyweight':
       return ''
   }
@@ -76,6 +80,7 @@ function sameSet(a: SetDraft, b: SetDraft): boolean {
     a.pin === b.pin &&
     a.level === b.level &&
     a.durationMin === b.durationMin &&
+    a.distanceKm === b.distanceKm &&
     a.reps === b.reps &&
     a.side === b.side
   )
