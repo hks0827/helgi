@@ -29,6 +29,7 @@ function LoadFields({ d, loadType, step, onChange }: { d: SetDraft; loadType: Lo
       <>
         <Stepper label="단계" value={d.level ?? 0} step={step} unit="단계" onChange={(v) => onChange({ ...d, level: v })} />
         <Stepper label="시간" value={d.durationMin ?? 0} step={1} unit="분" onChange={(v) => onChange({ ...d, durationMin: v })} />
+        <Stepper label="거리" value={d.distanceKm ?? 0} step={0.1} unit="km" onChange={(v) => onChange({ ...d, distanceKm: v })} />
       </>
     )
   return null

@@ -65,14 +65,14 @@
 | --- | --- |
 | exercise | 동작 이름. 기존 동작의 이름이나 별칭과 맞으면 그것을 쓴다 |
 | bodyPart | 새 동작일 때만 필요. 세션 bodyParts가 하나뿐이면 그것을 쓴다 |
-| load | 새 기구일 때만 의미 있음. `kg, lb, pin, cardio, bodyweight`. 생략하면 세트 값으로 추정(pin이면 핀, weight면 kg/lb, level/minutes면 유산소, 횟수만 있으면 맨몸) |
+| load | 새 기구일 때만 의미 있음. `kg, lb, pin, cardio, bodyweight`. 생략하면 세트 값으로 추정(pin이면 핀, weight면 kg/lb, level/minutes/km면 유산소, 횟수만 있으면 맨몸) |
 | aliases, unilateral, step | 새 동작/기구일 때의 별칭, 한쪽씩 여부, 증감 폭 |
 | status | `done`(기본), `stopped`(중단), `skipped`(생략, 세트 없으면 기본) |
 | pain | 통증 부위(무릎, 허리, 어깨, 손목, 팔꿈치, 목, 발목, 기타) |
 | note | 메모 |
 | sets | 세트 목록 |
 
-세트(`sets[]`): `weight`+`unit`(kg/lb), `pin`, `level`, `minutes`, `reps`, `side`(`both` 기본, 한쪽씩 동작은 `each`), `count`(같은 세트 반복 수).
+세트(`sets[]`): `weight`+`unit`(kg/lb), `pin`, `level`, `minutes`, `km`(유산소 거리), `reps`, `side`(`both` 기본, 한쪽씩 동작은 `each`), `count`(같은 세트 반복 수).
 "40kg 15개 5세트"는 `{ "weight": 40, "reps": 15, "count": 5 }`, 세트마다 다르면 줄을 나눈다.
 
 ## 체감과 인바디

@@ -99,6 +99,8 @@ export interface SetRecord {
   pin?: number
   level?: number
   durationSec?: number
+  /** 유산소 거리(km) */
+  distanceKm?: number
   reps?: number
   side: Side
 }

@@ -121,6 +121,8 @@ export async function saveEntry(
     pin: d.pin,
     level: d.level,
     durationSec: d.durationMin != null ? Math.round(d.durationMin * 60) : undefined,
+    // 거리는 넣은 경우만 남긴다(0은 "안 잼").
+    distanceKm: d.distanceKm ? d.distanceKm : undefined,
     reps: d.reps,
     side: d.side,
   }))
