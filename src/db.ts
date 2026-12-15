@@ -1,4 +1,5 @@
 import Dexie, { type DBCoreMutateRequest, type EntityTable } from 'dexie'
+import { reloadOnce } from './lib/errors.ts'
 import type { Segment } from './lib/segments.ts'
 
 /**
@@ -270,6 +271,14 @@ const outboxMiddleware: Parameters<Dexie['use']>[0] = {
 }
 
 export const db = new HelgiDB()
+
+// 다른 창(새 버전 앱)이 DB를 올리려 하면 이 창의 연결을 닫고 새로 고쳐 새 버전으로 맞춘다.
+// 닫지 않으면 새 창이 막히고, 닫기만 하면 이 창의 모든 저장이 DatabaseClosedError로 실패한다.
+db.on('versionchange', () => {
+  db.close()
+  reloadOnce('DB 새 버전')
+  return false
+})
 
 export const uid = () => crypto.randomUUID()
 export const now = () => Date.now()

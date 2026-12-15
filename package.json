@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "helgi": "NODE_USE_ENV_PROXY=1 node --disable-warning=UNDICI-EHPA scripts/helgi.ts"
+    "helgi": "NODE_USE_ENV_PROXY=1 node --disable-warning=UNDICI-EHPA scripts/helgi.ts",
+    "e2e": "node e2e/smoke.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
@@ -26,6 +27,7 @@
     "@vitejs/plugin-react": "^6.3.0",
     "fake-indexeddb": "^6.2.9",
     "oxlint": "^1.94.0",
+    "playwright": "^1.63.0",
     "tailwindcss": "^4.3.5",
     "typescript": "~7.0.2",
     "vite": "^8.4.0",

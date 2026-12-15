@@ -1,4 +1,6 @@
-import { HashRouter, NavLink, Route, Routes } from 'react-router-dom'
+import { HashRouter, NavLink, Route, Routes, useLocation } from 'react-router-dom'
+import { ErrorBoundary } from './components/ErrorBoundary.tsx'
+import { ErrorToast } from './components/ErrorToast.tsx'
 import { Home } from './pages/Home.tsx'
 import { Gyms } from './pages/Gyms.tsx'
 import { GymDetail } from './pages/GymDetail.tsx'
@@ -34,23 +36,34 @@ function Nav() {
   )
 }
 
+function Screens() {
+  const { pathname } = useLocation()
+  return (
+    // 다른 화면으로 이동하면 복구 화면을 거둔다.
+    <ErrorBoundary key={pathname}>
+      <Routes>
+        <Route path="/" element={<Home />} />
+        <Route path="/gyms" element={<Gyms />} />
+        <Route path="/gyms/:id" element={<GymDetail />} />
+        <Route path="/session/:id" element={<SessionPage />} />
+        <Route path="/session/:id/summary" element={<Summary />} />
+        <Route path="/history" element={<History />} />
+        <Route path="/exercise/:id" element={<ExerciseHistory />} />
+        <Route path="/settings" element={<Settings />} />
+        <Route path="/weekly" element={<Weekly />} />
+        <Route path="/body" element={<Body />} />
+      </Routes>
+    </ErrorBoundary>
+  )
+}
+
 export default function App() {
   return (
     <HashRouter>
       <main className="mx-auto max-w-md px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-24">
-        <Routes>
-          <Route path="/" element={<Home />} />
-          <Route path="/gyms" element={<Gyms />} />
-          <Route path="/gyms/:id" element={<GymDetail />} />
-          <Route path="/session/:id" element={<SessionPage />} />
-          <Route path="/session/:id/summary" element={<Summary />} />
-          <Route path="/history" element={<History />} />
-          <Route path="/exercise/:id" element={<ExerciseHistory />} />
-          <Route path="/settings" element={<Settings />} />
-          <Route path="/weekly" element={<Weekly />} />
-          <Route path="/body" element={<Body />} />
-        </Routes>
+        <Screens />
       </main>
+      <ErrorToast />
       <Nav />
     </HashRouter>
   )

@@ -3,6 +3,8 @@ name: Deploy to GitHub Pages
 on:
   push:
     branches: [main]
+  # PR에서는 빌드와 핵심 흐름 시험만 하고 배포하지 않는다.
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -11,7 +13,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  group: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.ref) || 'pages' }}
   cancel-in-progress: true
 
 jobs:
@@ -30,10 +32,24 @@ jobs:
           # 공개해도 되는 값(publishable key). 데이터는 로그인과 RLS로 보호된다.
           VITE_SUPABASE_URL: https://dakmvtlwkvlgankmlbie.supabase.co
           VITE_SUPABASE_KEY: sb_publishable_9iwaqvnzpi6HxDeRRyTVEA_AUhGygOf
-      - uses: actions/upload-pages-artifact@v3
+          VITE_BUILD: ${{ github.sha }}
+      # 핵심 흐름(옛 DB 업그레이드, 시작, 기록, 종료, 수정, 삭제)을 실제 브라우저로 시험한다. 실패하면 배포하지 않는다.
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e
+        env:
+          BASE_PATH: /${{ github.event.repository.name }}/
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-failure
+          path: e2e-failure.png
+          if-no-files-found: ignore
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
         with:
           path: dist
   deploy:
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     environment:
