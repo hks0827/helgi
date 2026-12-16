@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { BODY_PARTS, db, type Equipment, type Exercise } from '../db.ts'
 import { EntryEditor } from '../components/EntryEditor.tsx'
@@ -20,6 +20,14 @@ export function SessionPage() {
   const rows = useLiveQuery(() => loadRows(id, true), [id])
   const [activeId, setActiveId] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
+  // 저장 직후 화면 아래에 잠깐 띄우는 알림. 다음 종목 편집기가 같은 자리에 열려 저장된 걸 모르기 쉬웠다.
+  const [saved, setSaved] = useState<{ name: string; next?: string; at: number } | null>(null)
+
+  useEffect(() => {
+    if (!saved) return
+    const t = window.setTimeout(() => setSaved(null), 3000)
+    return () => window.clearTimeout(t)
+  }, [saved])
 
   if (session === null) return <p>세션을 찾을 수 없습니다.</p>
   if (!session || !rows) return null
@@ -31,10 +39,18 @@ export function SessionPage() {
     const idx = rows.findIndex((r) => r.entry.id === savedId)
     const next = rows.slice(idx + 1).find((r) => r.entry.status === 'pending') ?? rows.find((r) => r.entry.status === 'pending' && r.entry.id !== savedId)
     setActiveId(next?.entry.id ?? '')
+    setSaved({ name: rows[idx]?.eq.name ?? '', next: next?.eq.name, at: Date.now() })
+    // 다음 종목(없으면 끝내기 버튼)으로 화면을 옮겨 무엇이 바뀌었는지 보이게 한다.
+    window.setTimeout(() => {
+      const el = document.getElementById(next ? `entry-${next.entry.id}` : 'finish-session')
+      el?.scrollIntoView({ behavior: 'smooth', block: next ? 'start' : 'center' })
+    }, 80)
   }
 
+  const pending = rows.filter((r) => r.entry.status === 'pending').length
+  const allDone = rows.length > 0 && pending === 0
+
   const finish = async () => {
-    const pending = rows.filter((r) => r.entry.status === 'pending').length
     if (pending > 0 && !window.confirm(`기록하지 않은 종목 ${pending}개는 빼고 끝낼까요?`)) return
     await endSession(id)
     // 끝난 운동 화면은 요약으로 튕기므로, 기록에 남기지 않고 요약으로 바꾼다(뒤로 가기가 막히지 않게).
@@ -65,7 +81,7 @@ export function SessionPage() {
           const open = row.entry.id === current
           const status = row.entry.status
           return (
-            <li key={row.entry.id} className={`rounded-xl ${open ? 'bg-slate-800 p-4' : 'bg-slate-900 p-3'}`}>
+            <li key={row.entry.id} id={`entry-${row.entry.id}`} className={`scroll-mt-4 rounded-xl ${open ? 'bg-slate-800 p-4' : 'bg-slate-900 p-3'}`}>
               <div className="flex items-center justify-between gap-2" onClick={() => !open && setActiveId(row.entry.id)}>
                 <div className="min-w-0">
                   <p className={`font-semibold ${status === 'done' ? 'text-slate-400' : ''}`}>
@@ -114,8 +130,18 @@ export function SessionPage() {
         })}
       </ul>
 
+      {allDone && <p className="rounded-xl bg-emerald-950 p-3 text-sm text-emerald-200">모든 종목을 기록했습니다. 더 할 종목이 없으면 운동 끝내기를 누르세요.</p>}
+
       <button className="h-12 w-full rounded-xl border border-dashed border-slate-600 text-slate-300" onClick={() => setAdding(true)}>
         + 종목 추가
+      </button>
+
+      <button
+        id="finish-session"
+        className={`h-14 w-full rounded-xl text-lg font-bold ${allDone ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-200'}`}
+        onClick={finish}
+      >
+        운동 끝내기{pending > 0 && <span className="ml-2 text-sm font-normal text-slate-400">대기 {pending}개</span>}
       </button>
 
       <div className="flex justify-end text-sm">
@@ -130,6 +156,16 @@ export function SessionPage() {
           기록 삭제
         </button>
       </div>
+
+      {saved && (
+        <div
+          role="status"
+          key={saved.at}
+          className="fixed inset-x-3 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 mx-auto max-w-md rounded-xl bg-emerald-900 p-3 text-sm text-emerald-100 shadow-lg ring-1 ring-emerald-700"
+        >
+          {saved.name} 저장됨{saved.next ? ` · 다음 ${saved.next}` : ' · 모든 종목 완료'}
+        </div>
+      )}
 
       <AddEntrySheet
         open={adding}
