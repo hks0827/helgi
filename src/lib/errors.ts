@@ -125,3 +125,15 @@ export function reloadOnNewVersion(): void {
     if (pending && document.visibilityState === 'visible') reloadOnce('새 버전')
   })
 }
+
+/**
+ * 기기 저장소 작업이 끝나지 않을 때(일부 폰에서 앱을 다시 열었을 때 IndexedDB가 멈추는 경우) 버튼이
+ * "저장 중"이나 흐린 상태로 영원히 남지 않게, 정해진 시간이 지나면 오류로 끝낸다.
+ */
+export function withTimeout<T>(p: Promise<T>, what: string, ms = 8000): Promise<T> {
+  let t: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_, reject) => {
+    t = setTimeout(() => reject(new Error(`${what}이 ${ms / 1000}초 안에 끝나지 않았습니다. 앱을 완전히 닫았다가 다시 열어 주세요.`)), ms)
+  })
+  return Promise.race([p, timeout]).finally(() => clearTimeout(t))
+}

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { PAIN_AREAS, type LoadType, type Side } from '../db.ts'
 import { compatible, defaultDraft, isWeight, summaryShort, type SetDraft } from '../lib/format.ts'
 import { saveEntry } from '../lib/records.ts'
-import { recordError } from '../lib/errors.ts'
+import { recordError, withTimeout } from '../lib/errors.ts'
 import { targetLabel, type Target } from '../lib/progression.ts'
 import type { EntryRow } from '../lib/summary.ts'
 import { monthDay } from '../lib/dates.ts'
@@ -79,7 +79,7 @@ export function EntryEditor({ row, onSaved }: { row: EntryRow; onSaved: () => vo
     setSaving(true)
     setSaveError(null)
     try {
-      await saveEntry(row.entry.id, sets, status, extra)
+      await withTimeout(saveEntry(row.entry.id, sets, status, extra), '종목 저장')
       beforeNext?.()
       onSaved()
     } catch (err) {
