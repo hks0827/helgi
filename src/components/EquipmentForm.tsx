@@ -65,9 +65,9 @@ export function EquipmentForm({
   return (
     <div className="space-y-4">
       <label className="block">
-        <span className="text-sm text-slate-400">기구 이름</span>
+        <span className="text-sm text-zinc-400">기구 이름</span>
         <input
-          className="mt-1 h-11 w-full rounded-lg bg-slate-950 px-3"
+          className="mt-1 field"
           placeholder="예: 레그 컬"
           ref={nameRef}
           value={name}
@@ -77,7 +77,7 @@ export function EquipmentForm({
         />
       </label>
       <div>
-        <span className="text-sm text-slate-400">단위</span>
+        <span className="text-sm text-zinc-400">단위</span>
         <div className="mt-1">
           <Chips
             options={LOAD_TYPES.map((t) => t.value)}
@@ -91,7 +91,7 @@ export function EquipmentForm({
         </div>
       </div>
       <div>
-        <span className="text-sm text-slate-400">부위</span>
+        <span className="text-sm text-zinc-400">부위</span>
         <div className="mt-1">
           <Chips options={BODY_PARTS} selected={[bodyPart]} onToggle={setBodyPart} />
         </div>
@@ -104,9 +104,9 @@ export function EquipmentForm({
         <span className="text-sm">한쪽씩 하는 운동(양쪽 각각 횟수 기록)</span>
       </label>
       <label className="block">
-        <span className="text-sm text-slate-400">별칭(쉼표로 구분, 검색용)</span>
+        <span className="text-sm text-zinc-400">별칭(쉼표로 구분, 검색용)</span>
         <input
-          className="mt-1 h-11 w-full rounded-lg bg-slate-950 px-3"
+          className="mt-1 field"
           placeholder="예: 불스스, 불가리안"
           value={aliases}
           onChange={(e) => setAliases(e.target.value)}
@@ -116,7 +116,7 @@ export function EquipmentForm({
       <button
         disabled={busy}
         onClick={submit}
-        className="h-12 w-full rounded-xl bg-emerald-500 font-semibold text-slate-950 disabled:opacity-40"
+        className="btn-primary w-full"
       >
         {submitLabel}
       </button>

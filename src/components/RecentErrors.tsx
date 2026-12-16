@@ -8,14 +8,14 @@ export function RecentErrors() {
   const [copied, setCopied] = useState(false)
   const logs = readErrors()
   return (
-    <section className="space-y-2 rounded-xl bg-slate-900 p-4">
+    <section className="card space-y-2 p-4">
       <h2 className="font-semibold">최근 오류</h2>
-      <p className="text-sm text-slate-400">앱 버전 {BUILD}</p>
+      <p className="text-sm text-zinc-400">앱 버전 {BUILD}</p>
       {logs.length === 0 ? (
-        <p className="text-sm text-slate-400">기록된 오류가 없습니다.</p>
+        <p className="text-sm text-zinc-400">기록된 오류가 없습니다.</p>
       ) : (
         <>
-          <ul className="space-y-1 text-xs text-slate-400">
+          <ul className="space-y-1 text-xs text-zinc-400">
             {logs.slice(0, 5).map((l) => (
               <li key={l.at} className="break-all">
                 {new Date(l.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} · {l.where} · {l.message}
@@ -24,7 +24,7 @@ export function RecentErrors() {
           </ul>
           <div className="flex gap-2">
             <button
-              className="h-11 flex-1 rounded-lg bg-slate-800"
+              className="btn flex-1"
               onClick={async () => {
                 try {
                   await navigator.clipboard.writeText(formatErrors(logs))
@@ -37,7 +37,7 @@ export function RecentErrors() {
               {copied ? '복사됨' : `오류 ${logs.length}건 복사`}
             </button>
             <button
-              className="h-11 flex-1 rounded-lg bg-slate-800"
+              className="btn flex-1"
               onClick={() => {
                 clearErrors()
                 setCopied(false)

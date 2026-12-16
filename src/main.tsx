@@ -34,7 +34,7 @@ db.open().then(
       <main className="mx-auto max-w-md space-y-3 p-6 text-sm">
         <h1 className="text-lg font-semibold text-rose-400">기록 저장소를 열지 못했습니다</h1>
         <p>기기에 저장된 기록은 그대로 남아 있을 수 있습니다. 사이트 데이터 삭제나 앱 재설치는 하지 마세요.</p>
-        <p className="text-slate-400">
+        <p className="text-zinc-400">
           {err.name}: {err.message}
         </p>
       </main>,

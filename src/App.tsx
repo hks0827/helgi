@@ -2,6 +2,7 @@ import { useRef, type MouseEvent } from 'react'
 import { HashRouter, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { ErrorBoundary } from './components/ErrorBoundary.tsx'
 import { ErrorToast } from './components/ErrorToast.tsx'
+import { Icon } from './components/ui.tsx'
 import { Home } from './pages/Home.tsx'
 import { Gyms } from './pages/Gyms.tsx'
 import { GymDetail } from './pages/GymDetail.tsx'
@@ -14,11 +15,11 @@ import { Weekly } from './pages/Weekly.tsx'
 import { Body } from './pages/Body.tsx'
 
 const TABS = [
-  { to: '/', label: '홈' },
-  { to: '/history', label: '기록' },
-  { to: '/weekly', label: '점검' },
-  { to: '/gyms', label: '헬스장' },
-  { to: '/settings', label: '설정' },
+  { to: '/', label: '홈', icon: 'home' },
+  { to: '/history', label: '기록', icon: 'history' },
+  { to: '/weekly', label: '점검', icon: 'chart' },
+  { to: '/gyms', label: '헬스장', icon: 'gym' },
+  { to: '/settings', label: '설정', icon: 'settings' },
 ] as const
 
 /** 이 탭에서 앱이 쌓은 기록 중 지금 몇 번째인가. 앱 밖에서 생긴 기록은 0으로 본다. */
@@ -72,18 +73,21 @@ function useTabNavigate() {
 function Nav() {
   const goTab = useTabNavigate()
   const cls = ({ isActive }: { isActive: boolean }) =>
-    `flex-1 py-3 text-center text-sm ${isActive ? 'text-emerald-400' : 'text-slate-400'}`
+    `flex flex-1 flex-col items-center gap-0.5 pt-2 pb-1.5 text-[11px] font-medium ${isActive ? 'text-emerald-400' : 'text-zinc-500'}`
   const onClick = (to: string) => (e: MouseEvent) => {
     e.preventDefault()
     goTab(to)
   }
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-slate-800 bg-[#0b0f14] pb-[env(safe-area-inset-bottom)]">
-      {TABS.map((t) => (
-        <NavLink key={t.to} to={t.to} end={t.to === '/'} className={cls} onClick={onClick(t.to)}>
-          {t.label}
-        </NavLink>
-      ))}
+    <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-zinc-800/80 bg-black/90 pb-[env(safe-area-inset-bottom)] backdrop-blur">
+      <div className="mx-auto flex max-w-md">
+        {TABS.map((t) => (
+          <NavLink key={t.to} to={t.to} end={t.to === '/'} className={cls} onClick={onClick(t.to)}>
+            <Icon name={t.icon} className="h-6 w-6" />
+            {t.label}
+          </NavLink>
+        ))}
+      </div>
     </nav>
   )
 }
@@ -112,7 +116,7 @@ function Screens() {
 export default function App() {
   return (
     <HashRouter>
-      <main className="mx-auto max-w-md px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-24">
+      <main className="mx-auto max-w-md px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-28">
         <Screens />
       </main>
       <ErrorToast />

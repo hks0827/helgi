@@ -5,6 +5,7 @@ import { BODY_PARTS, LOAD_TYPES, db, type Equipment, type Exercise } from '../db
 import { EquipmentForm } from '../components/EquipmentForm.tsx'
 import { Sheet } from '../components/Sheet.tsx'
 import { createEquipment, deleteGym, removeEquipment, renameGym, updateEquipment } from '../lib/records.ts'
+import { PageHeader } from '../components/ui.tsx'
 
 const LOAD_LABEL = Object.fromEntries(LOAD_TYPES.map((t) => [t.value, t.label]))
 
@@ -53,16 +54,21 @@ export function GymDetail() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">{gym.name}</h1>
-        <div className="flex gap-3 text-sm text-slate-400">
-          <button onClick={rename}>이름 변경</button>
-          <button onClick={remove}>삭제</button>
-        </div>
-      </div>
+      <PageHeader
+        eyebrow="헬스장"
+        title={gym.name}
+        right={
+          <div className="flex gap-3 text-sm text-zinc-400">
+            <button onClick={rename}>이름 변경</button>
+            <button className="text-rose-400" onClick={remove}>
+              삭제
+            </button>
+          </div>
+        }
+      />
 
       {items && items.length === 0 && (
-        <p className="rounded-xl bg-slate-900 p-4 text-sm text-slate-300">
+        <p className="card p-4 text-sm text-zinc-300">
           아직 기구가 없습니다. 이 헬스장에 있는 기구를 이름과 단위로 등록해 주세요.
         </p>
       )}
@@ -72,16 +78,16 @@ export function GymDetail() {
         if (!list?.length) return null
         return (
           <section key={part}>
-            <h2 className="mb-2 text-sm font-semibold text-slate-400">{part}</h2>
-            <ul className="divide-y divide-slate-800 rounded-xl bg-slate-900">
+            <h2 className="mb-2 px-1 text-sm font-semibold text-zinc-400">{part}</h2>
+            <ul className="card divide-y divide-zinc-800">
               {list.map(({ eq, ex }) => (
                 <li key={eq.id}>
                   <button className="flex w-full items-center justify-between p-4 text-left" onClick={() => setEditing({ eq, ex })}>
                     <span>
                       {ex.name}
-                      {ex.unilateral && <span className="ml-1 text-xs text-slate-500">한쪽씩</span>}
+                      {ex.unilateral && <span className="ml-1 text-xs text-zinc-500">한쪽씩</span>}
                     </span>
-                    <span className="text-sm text-slate-400">{unitText(eq)}</span>
+                    <span className="text-sm text-zinc-400">{unitText(eq)}</span>
                   </button>
                 </li>
               ))}
@@ -90,7 +96,7 @@ export function GymDetail() {
         )
       })}
 
-      <button className="h-12 w-full rounded-xl border border-dashed border-slate-600 text-slate-300" onClick={() => setAdding(true)}>
+      <button className="btn h-12 w-full bg-zinc-900 text-emerald-400" onClick={() => setAdding(true)}>
         + 기구 추가
       </button>
 

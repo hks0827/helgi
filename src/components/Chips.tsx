@@ -18,7 +18,7 @@ export function Chips<T extends string>({
           <button
             key={o}
             onClick={() => onToggle(o)}
-            className={`rounded-full px-3 py-1.5 text-sm ${on ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-200'}`}
+            className={`rounded-full px-3.5 py-1.5 text-sm ${on ? 'bg-emerald-500 font-semibold text-zinc-950' : 'bg-zinc-800 text-zinc-200 active:bg-zinc-700'}`}
           >
             {labels?.[o] ?? o}
           </button>

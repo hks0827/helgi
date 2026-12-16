@@ -1,5 +1,27 @@
 @import "tailwindcss";
 
+/*
+ * 화면 공통 모양. 배경은 검정, 카드는 zinc-900, 카드 안 입력과 버튼은 zinc-800,
+ * 강조(저장, 진행, 선택)는 emerald 한 가지만 쓴다. 상태색은 통증·주의 amber, 후퇴·삭제 rose.
+ */
+@layer components {
+  .card {
+    @apply rounded-2xl bg-zinc-900;
+  }
+  .btn {
+    @apply flex h-11 items-center justify-center rounded-xl bg-zinc-800 px-4 text-sm font-semibold text-zinc-100 active:bg-zinc-700 disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply flex h-12 items-center justify-center rounded-xl bg-emerald-500 px-4 font-semibold text-zinc-950 active:bg-emerald-400 disabled:opacity-50;
+  }
+  .field {
+    @apply h-11 w-full rounded-xl bg-zinc-800 px-3 placeholder:text-zinc-500;
+  }
+  .label {
+    @apply text-xs font-semibold tracking-wide text-zinc-400;
+  }
+}
+
 :root {
   color-scheme: dark;
   font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
@@ -7,7 +29,7 @@
 }
 
 body {
-  @apply bg-[#0b0f14] text-slate-100;
+  @apply bg-[#000000] text-zinc-100;
   padding-bottom: env(safe-area-inset-bottom);
 }
 

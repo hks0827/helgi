@@ -4,6 +4,7 @@ import { describePlan } from '../lib/format.ts'
 import { isPersisted, requestPersistentStorage } from '../lib/storage.ts'
 import { SyncSection } from '../components/SyncSection.tsx'
 import { RecentErrors } from '../components/RecentErrors.tsx'
+import { PageHeader } from '../components/ui.tsx'
 
 export function Settings() {
   const [persisted, setPersisted] = useState<boolean | null>(null)
@@ -18,11 +19,11 @@ export function Settings() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold">설정</h1>
+      <PageHeader title="설정" />
 
-      <section className="space-y-2 rounded-xl bg-slate-900 p-4">
+      <section className="card space-y-2 p-4">
         <h2 className="font-semibold">데이터 보존</h2>
-        <p className="text-sm text-slate-400">
+        <p className="text-sm text-zinc-400">
           기록은 이 기기의 브라우저 저장소에 저장됩니다. 클라우드 동기화를 켜지 않았다면 가끔 백업 파일을 내려받아 두세요.
         </p>
         <p className="text-sm">
@@ -38,9 +39,9 @@ export function Settings() {
       <SyncSection />
       <RecentErrors />
 
-      <section className="space-y-2 rounded-xl bg-slate-900 p-4">
+      <section className="card space-y-2 p-4">
         <h2 className="font-semibold">JSON 붙여넣기로 가져오기</h2>
-        <p className="text-sm text-slate-400">
+        <p className="text-sm text-zinc-400">
           복사한 백업 JSON이나 기록 초안을 붙여넣으면 기존 데이터를 유지한 채 합칩니다. 없는 헬스장과 기구는 새로 만들고, 같은 내용을 두 번 넣어도 중복되지 않습니다.
         </p>
         <textarea
@@ -53,11 +54,11 @@ export function Settings() {
           spellCheck={false}
           autoCapitalize="off"
           autoCorrect="off"
-          className="h-40 w-full rounded-lg bg-slate-800 p-2 font-mono text-xs"
+          className="h-40 w-full rounded-xl bg-zinc-800 p-3 font-mono text-xs"
         />
         <div className="flex gap-2">
           <button
-            className="h-11 flex-1 rounded-lg bg-slate-800"
+            className="btn flex-1"
             onClick={async () => {
               try {
                 setPasted(await navigator.clipboard.readText())
@@ -70,7 +71,7 @@ export function Settings() {
             클립보드에서 붙여넣기
           </button>
           <button
-            className="h-11 flex-1 rounded-lg bg-emerald-500 font-semibold text-slate-950 disabled:opacity-40"
+            className="btn-primary h-11 flex-1"
             disabled={!pasted.trim() || pasting}
             onClick={async () => {
               setPasting(true)
@@ -94,12 +95,12 @@ export function Settings() {
         )}
       </section>
 
-      <section className="space-y-2 rounded-xl bg-slate-900 p-4">
+      <section className="card space-y-2 p-4">
         <h2 className="font-semibold">백업</h2>
-        <button className="h-11 w-full rounded-lg bg-slate-800" onClick={() => downloadBackup()}>
+        <button className="btn w-full" onClick={() => downloadBackup()}>
           JSON으로 내보내기
         </button>
-        <button className="h-11 w-full rounded-lg bg-slate-800" onClick={() => mergeRef.current?.click()}>
+        <button className="btn w-full" onClick={() => mergeRef.current?.click()}>
           JSON 합쳐서 가져오기(기존 데이터 유지)
         </button>
         <input
@@ -118,7 +119,7 @@ export function Settings() {
             }
           }}
         />
-        <button className="h-11 w-full rounded-lg bg-slate-800" onClick={() => fileRef.current?.click()}>
+        <button className="btn w-full" onClick={() => fileRef.current?.click()}>
           JSON 가져오기(현재 데이터를 덮어씀)
         </button>
         <input
