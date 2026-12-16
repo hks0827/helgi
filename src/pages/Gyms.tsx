@@ -3,6 +3,7 @@ import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { db } from '../db.ts'
 import { createGym } from '../lib/records.ts'
+import { PageHeader } from '../components/ui.tsx'
 
 export function Gyms() {
   const navigate = useNavigate()
@@ -30,28 +31,28 @@ export function Gyms() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-bold">헬스장</h1>
-      <p className="text-sm text-slate-400">헬스장마다 기구와 단위(kg, lb, 핀 번호)를 등록해 두면 기록할 때 그대로 불러옵니다.</p>
+      <PageHeader title="헬스장" />
+      <p className="text-sm text-zinc-400">헬스장마다 기구와 단위(kg, lb, 핀 번호)를 등록해 두면 기록할 때 그대로 불러옵니다.</p>
       <ul className="space-y-2">
         {gyms?.map(({ gym, count }) => (
           <li key={gym.id}>
-            <Link to={`/gyms/${gym.id}`} className="flex items-center justify-between rounded-xl bg-slate-900 p-4">
+            <Link to={`/gyms/${gym.id}`} className="flex items-center justify-between card p-4">
               <span className="text-lg font-semibold">{gym.name}</span>
-              <span className="text-sm text-slate-400">기구 {count}개</span>
+              <span className="text-sm text-zinc-400">기구 {count}개</span>
             </Link>
           </li>
         ))}
       </ul>
       <div className="flex gap-2">
         <input
-          className="h-11 flex-1 rounded-lg bg-slate-900 px-3"
+          className="field flex-1"
           placeholder="새 헬스장 이름 (예: 회사)"
           ref={nameRef}
           value={name}
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && add()}
         />
-        <button className="h-11 rounded-lg bg-emerald-500 px-4 font-semibold text-slate-950" onClick={add}>
+        <button className="btn-primary h-11" onClick={add}>
           추가
         </button>
       </div>

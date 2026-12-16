@@ -14,7 +14,7 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
     <div className="space-y-1.5">
       <div className="flex items-baseline justify-between">
         <span className="text-sm font-semibold">{label}</span>
-        {hint && <span className="text-xs text-slate-500">{hint}</span>}
+        {hint && <span className="text-xs text-zinc-500">{hint}</span>}
       </div>
       {children}
     </div>
@@ -97,14 +97,14 @@ export function CheckinForm({
       <Row label="통증" hint="부위를 고르고 0~10">
         <Chips options={PAIN_AREAS} selected={pains.map((p) => p.area) as (typeof PAIN_AREAS)[number][]} onToggle={togglePain} />
         {pains.map((p) => (
-          <div key={p.area} className="space-y-1 rounded-lg bg-slate-950/60 p-2">
+          <div key={p.area} className="space-y-1 rounded-xl bg-zinc-800/60 p-3">
             <p className="text-xs text-amber-300">{p.area} 통증 강도</p>
             <NumberChips options={PAIN_SCORE} value={p.score < 0 ? undefined : (p.score as (typeof PAIN_SCORE)[number])} onChange={(v) => setScore(p.area, v)} dense />
           </div>
         ))}
       </Row>
       <input
-        className="h-11 w-full rounded-lg bg-slate-950 px-3 text-sm"
+        className="field text-sm"
         placeholder="메모 (선택)"
         value={note}
         onChange={(e) => setNote(e.target.value)}
@@ -112,11 +112,11 @@ export function CheckinForm({
       {missingScore && <p className="text-xs text-amber-400">강도를 고르지 않은 통증은 저장되지 않습니다.</p>}
       <div className="flex gap-2">
         {onCancel && (
-          <button className="h-12 flex-1 rounded-xl bg-slate-800" onClick={onCancel}>
+          <button className="btn h-12 flex-1" onClick={onCancel}>
             나중에
           </button>
         )}
-        <button className="h-12 flex-[2] rounded-xl bg-emerald-500 font-semibold text-slate-950 disabled:opacity-50" disabled={saving} onClick={save}>
+        <button className="btn-primary flex-[2]" disabled={saving} onClick={save}>
           {saveLabel}
         </button>
       </div>

@@ -22,7 +22,7 @@ export function NumberChips<T extends number>({
             type="button"
             onClick={() => onChange(on ? undefined : o)}
             className={`rounded-full tabular-nums ${dense ? 'min-w-8 px-2 py-1 text-sm' : 'min-w-10 px-3 py-1.5 text-sm'} ${
-              on ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-200'
+              on ? 'bg-emerald-500 text-zinc-950' : 'bg-zinc-800 text-zinc-200'
             }`}
           >
             {format(o)}

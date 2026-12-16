@@ -126,6 +126,14 @@ export function summaryShort(drafts: SetDraft[], loadType: LoadType): string {
     .join(' / ')
 }
 
+/** 세트 한 줄. "10kg × 15", "4번핀 × 15(각)", "10단계 20분", 맨몸 "15회" */
+export function setLabel(d: SetDraft, loadType: LoadType): string {
+  const load = loadLabel(d, loadType)
+  if (loadType === 'cardio') return load
+  const reps = `${d.reps ?? 0}${d.side === 'each' ? '(각)' : ''}`
+  return load ? `${load} × ${reps}` : `${reps}회`
+}
+
 /** 무게 기구인지 */
 export const isWeight = (t: LoadType): t is WeightUnit => t === 'kg' || t === 'lb'
 

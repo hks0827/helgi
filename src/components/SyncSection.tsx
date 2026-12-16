@@ -14,8 +14,8 @@ export function SyncSection() {
   const [busy, setBusy] = useState(false)
   // 배포 빌드에 Supabase 주소와 publishable key가 들어 있으면 입력 칸을 숨긴다.
   const builtIn = !!(import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_KEY)
-  const input = 'h-11 w-full rounded-lg bg-slate-800 px-3 text-sm'
-  const btn = 'h-11 w-full rounded-lg bg-slate-800 disabled:opacity-50'
+  const input = 'field text-sm'
+  const btn = 'btn w-full disabled:opacity-50'
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true)
@@ -29,11 +29,11 @@ export function SyncSection() {
   }
 
   return (
-    <section className="space-y-2 rounded-xl bg-slate-900 p-4">
+    <section className="card space-y-2 p-4">
       <h2 className="font-semibold">클라우드 동기화</h2>
       {s.user ? (
         <>
-          <p className="text-sm text-slate-400">
+          <p className="text-sm text-zinc-400">
             {s.user} 계정으로 동기화 중입니다. 기록이 바뀌면 몇 초 뒤 자동으로 올라가고, 앱을 열 때 받아옵니다.
           </p>
           <p className="text-sm">
@@ -52,7 +52,7 @@ export function SyncSection() {
         </>
       ) : (
         <>
-          <p className="text-sm text-slate-400">
+          <p className="text-sm text-zinc-400">
             Supabase에 기록을 올려 두면 기기를 바꿔도 남고, Claude가 기록을 읽고 넣을 수 있습니다. 처음 로그인하면 이 기기의
             기존 기록이 모두 올라갑니다.
           </p>
@@ -102,7 +102,7 @@ export function SyncSection() {
               onChange={(e) => setPassword(e.target.value)}
             />
             {s.error && <p className="text-sm text-rose-400">{s.error}</p>}
-            <button type="submit" className="h-11 w-full rounded-lg bg-emerald-600 font-semibold disabled:opacity-50" disabled={busy}>
+            <button type="submit" className="btn-primary h-11 w-full" disabled={busy}>
               {busy ? '로그인 중...' : '로그인하고 동기화 시작'}
             </button>
           </form>

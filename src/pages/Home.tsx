@@ -4,7 +4,10 @@ import { Link, useNavigate } from 'react-router-dom'
 import { BODY_PARTS, db, type BodyPart, type Gym, type Slot } from '../db.ts'
 import { Chips } from '../components/Chips.tsx'
 import { Sheet } from '../components/Sheet.tsx'
-import { SLOT_LABEL, inferSlot, monthDay, toDateStr, weekdayKo } from '../lib/dates.ts'
+import { SLOT_LABEL, durationText, inferSlot, monthDay, toDateStr, weekdayKo } from '../lib/dates.ts'
+import { resolveEquipmentMany } from '../lib/history.ts'
+import { addDays, weekStartOf } from '../lib/weekly.ts'
+import { PageHeader, Section } from '../components/ui.tsx'
 import { getOpenSession, startSession, suggestGym } from '../lib/records.ts'
 import { answerPainFollowUp, pendingPainFollowUps } from '../lib/body.ts'
 
@@ -18,7 +21,18 @@ export function Home() {
     const open = await getOpenSession()
     const recent = (await db.sessions.orderBy('startedAt').reverse().filter((s) => s.endedAt > 0).limit(3).toArray())
     const suggested = await suggestGym(inferSlot())
-    return { gyms, counts, open, recent, suggested }
+    // 최근 운동 카드에 보일 종목 이름(세션마다 인덱스 조회를 한꺼번에)
+    const recentEntries = await Promise.all(recent.map((s) => db.entries.where('sessionId').equals(s.id).toArray()))
+    const eqs = await resolveEquipmentMany(recentEntries.flat().map((e) => e.equipmentId))
+    const recentCards = recent.map((s, i) => {
+      const done = recentEntries[i].filter((e) => e.status === 'done' || e.status === 'stopped').sort((a, b) => a.order - b.order)
+      return { s, count: done.length, names: done.map((e) => eqs.get(e.equipmentId)?.name).filter((n): n is string => !!n) }
+    })
+    const weekStart = weekStartOf(toDateStr())
+    const weekDates = new Set(
+      (await db.sessions.where('date').between(weekStart, addDays(weekStart, 6), true, true).toArray()).filter((s) => s.endedAt > 0).map((s) => s.date),
+    )
+    return { gyms, counts, open, recentCards, suggested, weekStart, weekDates }
   })
   const [picked, setPicked] = useState<Gym | null>(null)
   const [slot, setSlot] = useState<Slot>(inferSlot())
@@ -37,86 +51,98 @@ export function Home() {
 
   return (
     <div className="space-y-6">
-      <header>
-        <p className="text-sm text-slate-400">
-          {monthDay(today)} {weekdayKo(today)}요일
-        </p>
-        <h1 className="text-2xl font-bold">오늘 어디서 운동하나요?</h1>
-      </header>
+      <PageHeader eyebrow={`${monthDay(today)} ${weekdayKo(today)}요일`} title="오늘 어디서 운동하나요?" />
+
+      <WeekStrip weekStart={data.weekStart} today={today} worked={data.weekDates} />
 
       <PainFollowUps today={today} />
 
       {data.open && (
-        <Link to={`/session/${data.open.id}`} className="block rounded-2xl bg-emerald-500 p-4 text-slate-950">
+        <Link to={`/session/${data.open.id}`} className="block rounded-2xl bg-emerald-500 p-4 text-zinc-950">
           <p className="text-sm font-semibold">진행 중인 운동</p>
           <p className="text-lg font-bold">
             {monthDay(data.open.date)} {SLOT_LABEL[data.open.slot]} · {gymName(data.open.gymId)}
             {data.open.bodyParts.length > 0 && ` · ${data.open.bodyParts.join(', ')}`}
           </p>
-          <p className="text-sm">이어서 기록하기</p>
+          <p className="text-sm font-semibold">이어서 기록하기</p>
         </Link>
       )}
 
       {data.gyms.length === 0 ? (
-        <div className="space-y-3 rounded-2xl bg-slate-900 p-5">
+        <div className="card space-y-3 p-5">
           <p className="font-semibold">먼저 헬스장을 만들어 주세요.</p>
-          <p className="text-sm text-slate-400">다니는 헬스장과 그곳의 기구, 기구별 단위(kg, lb, 핀 번호)를 등록하면 기록을 시작할 수 있습니다.</p>
-          <Link to="/gyms" className="block h-12 rounded-xl bg-emerald-500 text-center leading-[3rem] font-semibold text-slate-950">
+          <p className="text-sm text-zinc-400">다니는 헬스장과 그곳의 기구, 기구별 단위(kg, lb, 핀 번호)를 등록하면 기록을 시작할 수 있습니다.</p>
+          <Link to="/gyms" className="btn-primary">
             헬스장 만들기
           </Link>
         </div>
       ) : (
         !data.open && (
-          <div className="grid grid-cols-2 gap-3">
-            {data.gyms.map((g, i) => (
-              <button
-                key={g.id}
-                onClick={() => {
-                  setPicked(g)
-                  setSlot(inferSlot())
-                  setParts([])
-                }}
-                className={`rounded-2xl p-5 text-left ${g.id === data.suggested ? 'bg-slate-800 ring-2 ring-emerald-500' : 'bg-slate-900'}`}
-              >
-                <p className="text-xl font-bold">{g.name}</p>
-                <p className="mt-1 text-sm text-slate-400">기구 {data.counts[i]}개</p>
-              </button>
-            ))}
-          </div>
+          <Section title="운동 시작">
+            <div className="grid grid-cols-2 gap-3">
+              {data.gyms.map((g, i) => {
+                const suggested = g.id === data.suggested
+                return (
+                  <button
+                    key={g.id}
+                    onClick={() => {
+                      setPicked(g)
+                      setSlot(inferSlot())
+                      setParts([])
+                    }}
+                    className={`card flex min-h-28 flex-col justify-between p-4 text-left active:bg-zinc-800 ${suggested ? 'ring-2 ring-emerald-500' : ''}`}
+                  >
+                    <span className="flex w-full items-start justify-between gap-2">
+                      <span className="text-xl font-bold">{g.name}</span>
+                      {suggested && <span className="shrink-0 rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-semibold text-emerald-400">추천</span>}
+                    </span>
+                    <span className="text-sm text-zinc-400">기구 {data.counts[i]}개</span>
+                  </button>
+                )
+              })}
+            </div>
+          </Section>
         )
       )}
 
-      {data.recent.length > 0 && (
-        <section>
-          <h2 className="mb-2 text-sm font-semibold text-slate-400">최근 운동</h2>
+      {data.recentCards.length > 0 && (
+        <Section title="최근 운동" action={<Link to="/history">전체 보기</Link>}>
           <ul className="space-y-2">
-            {data.recent.map((s) => (
+            {data.recentCards.map(({ s, count, names }) => (
               <li key={s.id}>
-                <Link to={`/session/${s.id}/summary`} className="block rounded-xl bg-slate-900 p-3 text-sm">
-                  {monthDay(s.date)} {weekdayKo(s.date)} {SLOT_LABEL[s.slot]} · {gymName(s.gymId)}
-                  {s.bodyParts.length > 0 && ` · ${s.bodyParts.join(', ')}`}
+                <Link to={`/session/${s.id}/summary`} className="card block p-4 active:bg-zinc-800">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <p className="font-semibold">
+                      {monthDay(s.date)} {weekdayKo(s.date)} {SLOT_LABEL[s.slot]} · {gymName(s.gymId)}
+                    </p>
+                    <span className="shrink-0 text-sm text-zinc-500 tabular-nums">{durationText(s.startedAt, s.endedAt)}</span>
+                  </div>
+                  <p className="mt-1 truncate text-sm text-zinc-400">
+                    {s.bodyParts.length > 0 && `${s.bodyParts.join(', ')} · `}
+                    {count}종목{names.length > 0 && ` · ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` 외 ${names.length - 3}` : ''}`}
+                  </p>
                 </Link>
               </li>
             ))}
           </ul>
-        </section>
+        </Section>
       )}
 
       <Sheet open={!!picked} onClose={() => setPicked(null)} title={`${picked?.name ?? ''}에서 시작`}>
         <div className="space-y-5">
           <div>
-            <p className="mb-2 text-sm text-slate-400">시간대</p>
+            <p className="mb-2 text-sm text-zinc-400">시간대</p>
             <Chips options={['lunch', 'dinner'] as const} selected={[slot]} labels={SLOT_LABEL} onToggle={setSlot} />
           </div>
           <div>
-            <p className="mb-2 text-sm text-slate-400">부위(고르면 지난번 같은 부위 운동 순서를 불러옵니다)</p>
+            <p className="mb-2 text-sm text-zinc-400">부위(고르면 지난번 같은 부위 운동 순서를 불러옵니다)</p>
             <Chips
               options={BODY_PARTS}
               selected={parts}
               onToggle={(p) => setParts((prev) => (prev.includes(p) ? prev.filter((x) => x !== p) : [...prev, p]))}
             />
           </div>
-          <button className="h-12 w-full rounded-xl bg-emerald-500 font-semibold text-slate-950" onClick={start}>
+          <button className="btn-primary w-full" onClick={start}>
             시작
           </button>
         </div>
@@ -132,7 +158,7 @@ function PainFollowUps({ today }: { today: string }) {
   return (
     <section className="space-y-2">
       {items.map(({ checkin, pain, index }) => (
-        <div key={`${checkin.id}:${index}`} className="space-y-2 rounded-2xl bg-amber-500/15 p-4">
+        <div key={`${checkin.id}:${index}`} className="space-y-2 rounded-2xl bg-amber-500/10 p-4 ring-1 ring-amber-500/30">
           <p className="text-sm text-amber-200">
             {monthDay(checkin.date)} {pain.area} 통증 {pain.score}/10. 오늘은 어떤가요?
           </p>
@@ -146,7 +172,7 @@ function PainFollowUps({ today }: { today: string }) {
             ).map(([v, label]) => (
               <button
                 key={v}
-                className="h-10 flex-1 rounded-lg bg-slate-800 text-sm"
+                className="btn h-10 flex-1"
                 onClick={() => answerPainFollowUp(checkin.id, index, v)}
               >
                 {label}
@@ -156,5 +182,35 @@ function PainFollowUps({ today }: { today: string }) {
         </div>
       ))}
     </section>
+  )
+}
+
+const WEEKDAYS = ['월', '화', '수', '목', '금', '토', '일']
+
+/** 이번 주 월~일 중 운동한 날. 오늘은 테두리로 표시한다. */
+function WeekStrip({ weekStart, today, worked }: { weekStart: string; today: string; worked: Set<string> }) {
+  return (
+    <div className="card flex items-center justify-between p-3">
+      <p className="pl-1 text-sm whitespace-nowrap">
+        <span className="text-zinc-400">이번 주</span> <span className="font-semibold tabular-nums">{worked.size}회</span>
+      </p>
+      <ol className="flex gap-1">
+        {WEEKDAYS.map((w, i) => {
+          const date = addDays(weekStart, i)
+          const on = worked.has(date)
+          return (
+            <li
+              key={w}
+              aria-label={`${w}요일${on ? ' 운동함' : ''}`}
+              className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold ${
+                on ? 'bg-emerald-500 text-zinc-950' : 'bg-zinc-800 text-zinc-500'
+              } ${date === today ? 'ring-2 ring-zinc-300' : ''}`}
+            >
+              {w}
+            </li>
+          )
+        })}
+      </ol>
+    </div>
   )
 }

@@ -34,3 +34,11 @@ export function inferSlot(d: Date = new Date()): Slot {
 }
 
 export const SLOT_LABEL: Record<Slot, string> = { lunch: '점심', dinner: '저녁' }
+
+/** 걸린 시간(분)을 "1시간 5분" 꼴로. 기록이 이상하면(0 이하, 6시간 초과) 빈 값. */
+export function durationText(startedAt: number, endedAt: number): string {
+  const min = Math.round((endedAt - startedAt) / 60000)
+  if (!(min > 0) || min > 360) return '-'
+  if (min < 60) return `${min}분`
+  return min % 60 ? `${Math.floor(min / 60)}시간 ${min % 60}분` : `${min / 60}시간`
+}

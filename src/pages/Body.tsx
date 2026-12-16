@@ -21,9 +21,9 @@ const MAIN: { key: 'weightKg' | 'skeletalMuscleKg' | 'bodyFatKg' | 'bodyFatPct';
 function Delta({ cur, prev, unit }: { cur?: number; prev?: number; unit: string }) {
   if (cur == null || prev == null) return null
   const d = Math.round((cur - prev) * 10) / 10
-  if (d === 0) return <span className="text-xs text-slate-500"> ±0</span>
+  if (d === 0) return <span className="text-xs text-zinc-500"> ±0</span>
   return (
-    <span className="text-xs text-slate-400">
+    <span className="text-xs text-zinc-400">
       {' '}
       {d > 0 ? '+' : ''}
       {fmt(d)}
@@ -49,13 +49,13 @@ export function Body() {
 
   return (
     <div className="space-y-5">
-      <header className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">몸 상태</h1>
+      <header className="flex items-end justify-between pt-2">
+        <h1 className="text-[1.75rem] leading-tight font-bold tracking-tight">몸 상태</h1>
         {/* 점검에서 들어왔으면 되돌아가서 점검 -> 몸 상태 -> 점검으로 기록이 쌓이지 않게 한다. */}
         <Link
           to="/weekly"
           replace
-          className="text-sm text-slate-400"
+          className="text-sm font-semibold text-emerald-400"
           onClick={(e) => {
             if ((location.state as { fromWeekly?: boolean } | null)?.fromWeekly) {
               e.preventDefault()
@@ -70,12 +70,12 @@ export function Body() {
       <section className="space-y-2">
         <div className="flex items-center justify-between">
           <h2 className="font-semibold">인바디</h2>
-          <button className="rounded-lg bg-emerald-500 px-3 py-1.5 text-sm font-semibold text-slate-950" onClick={() => setEditing('new')}>
+          <button className="rounded-full bg-emerald-500 px-3 py-1.5 text-sm font-semibold text-zinc-950" onClick={() => setEditing('new')}>
             측정 추가
           </button>
         </div>
         {list.length === 0 && (
-          <p className="rounded-xl bg-slate-900 p-4 text-sm text-slate-400">
+          <p className="card p-4 text-sm text-zinc-400">
             측정 결과지를 보고 체중, 골격근량, 체지방을 넣으세요. 가능하면 같은 조건(아침 공복, 화장실 후)에서 재야 비교가 됩니다.
           </p>
         )}
@@ -83,28 +83,28 @@ export function Body() {
           {list.map((b, i) => {
             const prev = list[i + 1]
             return (
-              <li key={b.id} className="rounded-xl bg-slate-900 p-3" onClick={() => setEditing(b)}>
-                <p className="text-sm text-slate-400">
+              <li key={b.id} className="card p-4" onClick={() => setEditing(b)}>
+                <p className="text-sm text-zinc-400">
                   {monthDay(b.date)} {weekdayKo(b.date)}
                   {b.conditions?.length ? ` · ${b.conditions.join(', ')}` : ''}
                 </p>
                 <div className="mt-1 grid grid-cols-2 gap-x-3 gap-y-0.5 text-sm">
                   {MAIN.filter((m) => b[m.key] != null).map((m) => (
                     <p key={m.key}>
-                      <span className="text-slate-400">{m.label}</span> {fmt(b[m.key]!)}
+                      <span className="text-zinc-400">{m.label}</span> {fmt(b[m.key]!)}
                       {m.unit}
                       <Delta cur={b[m.key]} prev={prev?.[m.key]} unit={m.unit} />
                     </p>
                   ))}
                 </div>
                 {b.segments && (
-                  <p className="mt-1 text-xs text-slate-500">
+                  <p className="mt-1 text-xs text-zinc-500">
                     {SEGMENTS.filter((s) => b.segments?.[s] != null)
                       .map((s) => `${SEGMENT_LABEL[s]} ${fmt(b.segments![s]!)}`)
                       .join(' · ')}
                   </p>
                 )}
-                {b.note && <p className="mt-1 text-xs text-slate-500">{b.note}</p>}
+                {b.note && <p className="mt-1 text-xs text-zinc-500">{b.note}</p>}
               </li>
             )
           })}
@@ -114,13 +114,13 @@ export function Body() {
       <section className="space-y-2">
         <h2 className="font-semibold">최근 체감</h2>
         {checkins.length === 0 ? (
-          <p className="rounded-xl bg-slate-900 p-4 text-sm text-slate-400">운동을 끝내면 요약 화면에서 수면, 피로, 통증을 남길 수 있습니다.</p>
+          <p className="card p-4 text-sm text-zinc-400">운동을 끝내면 요약 화면에서 수면, 피로, 통증을 남길 수 있습니다.</p>
         ) : (
           <ul className="space-y-1">
             {checkins.map(({ c, gym }) => (
-              <li key={c.id} className="rounded-lg bg-slate-900 px-3 py-2 text-sm">
+              <li key={c.id} className="card px-4 py-3 text-sm">
                 <Link to={`/session/${c.sessionId}/summary`} className="block">
-                  <span className="text-slate-400">
+                  <span className="text-zinc-400">
                     {monthDay(c.date)} {weekdayKo(c.date)} {gym}
                   </span>{' '}
                   {checkinLine(c) || '입력한 값 없음'}
@@ -147,14 +147,14 @@ export function Body() {
 function NumField({ label, unit, value, onChange }: { label: string; unit: string; value: string; onChange: (v: string) => void }) {
   return (
     <label className="flex items-center gap-2">
-      <span className="w-20 shrink-0 text-sm text-slate-400">{label}</span>
+      <span className="w-20 shrink-0 text-sm text-zinc-400">{label}</span>
       <input
-        className="h-11 w-full min-w-0 rounded-lg bg-slate-950 px-3 text-right text-lg tabular-nums"
+        className="h-11 w-full min-w-0 rounded-xl bg-zinc-800 px-3 text-right text-lg tabular-nums"
         inputMode="decimal"
         value={value}
         onChange={(e) => onChange(e.target.value.replace(',', '.'))}
       />
-      <span className="w-6 shrink-0 text-sm text-slate-400">{unit}</span>
+      <span className="w-6 shrink-0 text-sm text-zinc-400">{unit}</span>
     </label>
   )
 }
@@ -198,13 +198,13 @@ function InBodyForm({ initial, onDone }: { initial?: InBody; onDone: () => void 
   return (
     <div className="space-y-3">
       <label className="flex items-center gap-2">
-        <span className="w-20 shrink-0 text-sm text-slate-400">측정일</span>
-        <input type="date" className="h-11 w-full rounded-lg bg-slate-950 px-3" value={date} onChange={(e) => setDate(e.target.value)} />
+        <span className="w-20 shrink-0 text-sm text-zinc-400">측정일</span>
+        <input type="date" className="field" value={date} onChange={(e) => setDate(e.target.value)} />
       </label>
       {MAIN.map((m) => (
         <NumField key={m.key} label={m.label} unit={m.unit} value={main[m.key]} onChange={(v) => setMain({ ...main, [m.key]: v })} />
       ))}
-      <button className="text-sm text-slate-400 underline" onClick={() => setShowSegs(!showSegs)}>
+      <button className="text-sm text-zinc-400 underline" onClick={() => setShowSegs(!showSegs)}>
         부위별 근육량 {showSegs ? '접기' : '넣기'}
       </button>
       {showSegs &&
@@ -212,16 +212,16 @@ function InBodyForm({ initial, onDone }: { initial?: InBody; onDone: () => void 
           <NumField key={s} label={SEGMENT_LABEL[s]} unit="kg" value={segs[s]} onChange={(v) => setSegs({ ...segs, [s]: v })} />
         ))}
       <div className="space-y-1.5">
-        <p className="text-sm text-slate-400">측정 조건</p>
+        <p className="text-sm text-zinc-400">측정 조건</p>
         <Chips
           options={INBODY_CONDITIONS}
           selected={conditions as (typeof INBODY_CONDITIONS)[number][]}
           onToggle={(c) => setConditions((xs) => (xs.includes(c) ? xs.filter((x) => x !== c) : [...xs, c]))}
         />
       </div>
-      <input className="h-11 w-full rounded-lg bg-slate-950 px-3 text-sm" placeholder="메모 (선택)" value={note} onChange={(e) => setNote(e.target.value)} />
+      <input className="field text-sm" placeholder="메모 (선택)" value={note} onChange={(e) => setNote(e.target.value)} />
       {error && <p className="text-sm text-rose-400">{error}</p>}
-      <button className="h-12 w-full rounded-xl bg-emerald-500 font-semibold text-slate-950" onClick={save}>
+      <button className="btn-primary w-full" onClick={save}>
         저장
       </button>
       {initial && (

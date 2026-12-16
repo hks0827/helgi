@@ -4,6 +4,7 @@ import { db } from '../db.ts'
 import { SLOT_LABEL, monthDay, weekdayKo } from '../lib/dates.ts'
 import { summaryKo, toDraft } from '../lib/format.ts'
 import { loadSetsByEntry } from '../lib/history.ts'
+import { PageHeader } from '../components/ui.tsx'
 
 /** 한 동작의 헬스장별 기록 이력 */
 export function ExerciseHistory() {
@@ -28,11 +29,11 @@ export function ExerciseHistory() {
   if (data === null) return <p>종목을 찾을 수 없습니다.</p>
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-bold">{data.exercise.name}</h1>
+      <PageHeader eyebrow="종목 이력" title={data.exercise.name} />
       <ul className="space-y-2">
         {data.rows.map(({ entry, session, gym, text }) => (
-          <li key={entry.id} className="rounded-xl bg-slate-900 p-3">
-            <p className="text-sm text-slate-400">
+          <li key={entry.id} className="card p-4">
+            <p className="text-sm text-zinc-400">
               {session && `${monthDay(session.date)} ${weekdayKo(session.date)} ${SLOT_LABEL[session.slot]}`} · {gym}
             </p>
             <p>{text}</p>

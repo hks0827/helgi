@@ -62,10 +62,11 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
         downOnBackdrop.current = false
       }}
     >
-      <div className="max-h-[90dvh] overflow-y-auto rounded-t-2xl bg-slate-900 p-4 pb-8">
+      <div className="mx-auto max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-zinc-900 p-4 pt-2 pb-8">
+        <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-zinc-700" />
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-lg font-semibold">{title}</h2>
-          <button className="px-2 py-1 text-slate-400" onClick={onClose}>
+          <button className="px-2 py-1 font-semibold text-emerald-400" onClick={onClose}>
             닫기
           </button>
         </div>

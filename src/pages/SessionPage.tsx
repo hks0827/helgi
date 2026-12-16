@@ -6,12 +6,24 @@ import { EntryEditor } from '../components/EntryEditor.tsx'
 import { EquipmentForm } from '../components/EquipmentForm.tsx'
 import { Sheet } from '../components/Sheet.tsx'
 import { SyncBadge } from '../components/SyncBadge.tsx'
+import { Icon } from '../components/ui.tsx'
 import { SLOT_LABEL, monthDay, weekdayKo } from '../lib/dates.ts'
 import { summaryShort } from '../lib/format.ts'
 import { addEntry, createEquipment, deleteSession, endSession, matchesQuery, moveEntry, removeEntry } from '../lib/records.ts'
 import { loadRows } from '../lib/summary.ts'
 
 const STATUS_LABEL = { pending: '대기', done: '완료', stopped: '중단', skipped: '생략' } as const
+
+function StatusBadge({ status }: { status: keyof typeof STATUS_LABEL }) {
+  if (status === 'done')
+    return (
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-zinc-950" aria-label="완료">
+        <Icon name="check" className="h-4 w-4" />
+      </span>
+    )
+  const cls = status === 'stopped' ? 'bg-amber-500/15 text-amber-400' : 'bg-zinc-800 text-zinc-400'
+  return <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${cls}`}>{STATUS_LABEL[status]}</span>
+}
 
 export function SessionPage() {
   const { id = '' } = useParams()
@@ -58,59 +70,79 @@ export function SessionPage() {
     navigate(`/session/${id}/summary`, { replace: true })
   }
 
+  const doneSets = rows.reduce((n, r) => n + (r.entry.status === 'pending' || r.eq.loadType === 'cardio' ? 0 : r.sets.length), 0)
+  const recorded = rows.length - pending
+
   return (
     <div className="space-y-3">
-      <header className="flex items-start justify-between">
-        <div>
-          <p className="text-sm text-slate-400">
-            {monthDay(session.date)} {weekdayKo(session.date)} {SLOT_LABEL[session.slot]}
-          </p>
-          <h1 className="text-xl font-bold">
-            {gym?.name}
-            {session.bodyParts.length > 0 && <span className="text-slate-400"> · {session.bodyParts.join(', ')}</span>}
-          </h1>
+      <header className="sticky top-0 z-20 -mx-4 space-y-2 bg-black/90 px-4 pt-[max(0.5rem,env(safe-area-inset-top))] pb-3 backdrop-blur">
+        <div className="flex items-end justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-sm text-zinc-400">
+              {monthDay(session.date)} {weekdayKo(session.date)} {SLOT_LABEL[session.slot]}
+              {session.bodyParts.length > 0 && ` · ${session.bodyParts.join(', ')}`}
+            </p>
+            <h1 className="truncate text-2xl font-bold tracking-tight">{gym?.name}</h1>
+          </div>
+          <button className="btn-primary h-10 shrink-0 px-5 text-sm" onClick={finish}>
+            종료
+          </button>
         </div>
-        <button className="rounded-lg bg-slate-800 px-4 py-2 font-semibold" onClick={finish}>
-          종료
-        </button>
+        {rows.length > 0 && (
+          <div className="space-y-1">
+            <div className="flex justify-between text-xs text-zinc-400 tabular-nums">
+              <span>
+                종목 {recorded}/{rows.length}
+              </span>
+              <span>세트 {doneSets}</span>
+            </div>
+            <div className="h-1 overflow-hidden rounded-full bg-zinc-800">
+              <div className="h-full rounded-full bg-emerald-500 transition-[width]" style={{ width: `${(recorded / rows.length) * 100}%` }} />
+            </div>
+          </div>
+        )}
       </header>
 
       <SyncBadge />
 
-      {rows.length === 0 && <p className="rounded-xl bg-slate-900 p-4 text-sm text-slate-400">종목을 추가해서 시작하세요.</p>}
+      {rows.length === 0 && <p className="card p-4 text-sm text-zinc-400">종목을 추가해서 시작하세요.</p>}
 
-      <ul className="space-y-2">
+      <ul className="space-y-3">
         {rows.map((row, i) => {
           const open = row.entry.id === current
           const status = row.entry.status
           return (
-            <li key={row.entry.id} id={`entry-${row.entry.id}`} className={`scroll-mt-4 rounded-xl ${open ? 'bg-slate-800 p-4' : 'bg-slate-900 p-3'}`}>
+            <li key={row.entry.id} id={`entry-${row.entry.id}`} className={`card scroll-mt-32 ${open ? 'p-4 ring-1 ring-zinc-700' : 'p-4'}`}>
               <div className="flex items-center justify-between gap-2" onClick={() => !open && setActiveId(row.entry.id)}>
                 <div className="min-w-0">
-                  <p className={`font-semibold ${status === 'done' ? 'text-slate-400' : ''}`}>
-                    {row.eq.name}
-                    {!open && row.pain && status === 'pending' && <span className="ml-2 text-xs text-amber-400">통증 기록 있음</span>}
-                  </p>
+                  <p className={`truncate font-semibold ${open ? 'text-lg text-emerald-400' : status === 'pending' ? '' : 'text-zinc-300'}`}>{row.eq.name}</p>
                   {!open && (
-                    <p className="truncate text-sm text-slate-500">
+                    <p className="truncate text-sm text-zinc-500">
                       {status === 'pending'
                         ? row.last
                           ? `지난번 ${summaryShort(row.last.sets, row.eq.loadType)}`
                           : '첫 기록'
-                        : `${STATUS_LABEL[status]} · ${summaryShort(row.sets, row.eq.loadType)}`}
+                        : summaryShort(row.sets, row.eq.loadType)}
+                      {row.pain && status === 'pending' && <span className="ml-2 text-amber-400">통증 기록 있음</span>}
                     </p>
                   )}
                 </div>
                 {open ? (
-                  <div className="flex shrink-0 gap-1 text-sm text-slate-400">
-                    <button className="px-2" onClick={() => moveEntry(id, row.entry.id, -1)} disabled={i === 0}>
-                      위로
-                    </button>
-                    <button className="px-2" onClick={() => moveEntry(id, row.entry.id, 1)} disabled={i === rows.length - 1}>
-                      아래로
+                  <div className="flex shrink-0 text-zinc-400">
+                    <button aria-label="위로" title="위로" className="p-2 disabled:opacity-30" onClick={() => moveEntry(id, row.entry.id, -1)} disabled={i === 0}>
+                      <Icon name="up" className="h-5 w-5" />
                     </button>
                     <button
-                      className="px-2 text-red-400"
+                      aria-label="아래로"
+                      title="아래로"
+                      className="p-2 disabled:opacity-30"
+                      onClick={() => moveEntry(id, row.entry.id, 1)}
+                      disabled={i === rows.length - 1}
+                    >
+                      <Icon name="down" className="h-5 w-5" />
+                    </button>
+                    <button
+                      className="p-2 text-sm text-rose-400"
                       onClick={async () => {
                         await removeEntry(row.entry.id)
                         setActiveId(null)
@@ -120,7 +152,7 @@ export function SessionPage() {
                     </button>
                   </div>
                 ) : (
-                  <span className={`shrink-0 text-xs ${status === 'stopped' ? 'text-amber-400' : 'text-slate-500'}`}>{STATUS_LABEL[status]}</span>
+                  <StatusBadge status={status} />
                 )}
               </div>
               {open && (
@@ -133,23 +165,23 @@ export function SessionPage() {
         })}
       </ul>
 
-      {allDone && <p className="rounded-xl bg-emerald-950 p-3 text-sm text-emerald-200">모든 종목을 기록했습니다. 더 할 종목이 없으면 운동 끝내기를 누르세요.</p>}
+      {allDone && <p className="rounded-2xl bg-emerald-500/10 p-3 text-sm text-emerald-300">모든 종목을 기록했습니다. 더 할 종목이 없으면 운동 끝내기를 누르세요.</p>}
 
-      <button className="h-12 w-full rounded-xl border border-dashed border-slate-600 text-slate-300" onClick={() => setAdding(true)}>
+      <button className="btn h-12 w-full bg-zinc-900 text-emerald-400" onClick={() => setAdding(true)}>
         + 종목 추가
       </button>
 
       <button
         id="finish-session"
-        className={`h-14 w-full rounded-xl text-lg font-bold ${allDone ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-200'}`}
+        className={`h-14 w-full rounded-2xl text-lg font-bold ${allDone ? 'bg-emerald-500 text-zinc-950' : 'bg-zinc-800 text-zinc-200'}`}
         onClick={finish}
       >
-        운동 끝내기{pending > 0 && <span className="ml-2 text-sm font-normal text-slate-400">대기 {pending}개</span>}
+        운동 끝내기{pending > 0 && <span className="ml-2 text-sm font-normal text-zinc-400">대기 {pending}개</span>}
       </button>
 
-      <div className="flex justify-end text-sm">
+      <div className="flex justify-center pt-2 text-sm">
         <button
-          className="text-red-400"
+          className="px-3 py-2 text-rose-400"
           onClick={async () => {
             if (!window.confirm('진행 중인 이 운동 기록을 삭제할까요?')) return
             await deleteSession(id)
@@ -164,8 +196,11 @@ export function SessionPage() {
         <div
           role="status"
           key={saved.at}
-          className="fixed inset-x-3 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 mx-auto max-w-md rounded-xl bg-emerald-900 p-3 text-sm text-emerald-100 shadow-lg ring-1 ring-emerald-700"
+          className="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 mx-auto flex max-w-md items-center gap-2 rounded-2xl bg-zinc-800 p-3 text-sm text-zinc-100 shadow-lg ring-1 ring-zinc-700"
         >
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-zinc-950">
+            <Icon name="check" className="h-4 w-4" />
+          </span>
           {saved.name} 저장됨{saved.next ? ` · 다음 ${saved.next}` : ' · 모든 종목 완료'}
         </div>
       )}
@@ -255,12 +290,12 @@ function AddEntrySheet({
       ) : (
         <div className="space-y-3">
           <input
-            className="h-11 w-full rounded-lg bg-slate-950 px-3"
+            className="field"
             placeholder="이름이나 별칭으로 검색"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-          <ul className="divide-y divide-slate-800">
+          <ul className="divide-y divide-zinc-800">
             {filtered.map(({ eq, ex }) => (
               <li key={eq.id}>
                 <button
@@ -271,14 +306,14 @@ function AddEntrySheet({
                   }}
                 >
                   <span>{ex.name}</span>
-                  <span className="text-sm text-slate-500">
+                  <span className="text-sm text-zinc-500">
                     {ex.bodyPart} · {eq.loadType === 'pin' ? '핀' : eq.loadType === 'cardio' ? '유산소' : eq.loadType === 'bodyweight' ? '맨몸' : eq.loadType}
                   </span>
                 </button>
               </li>
             ))}
           </ul>
-          <button className="h-11 w-full rounded-lg bg-slate-800 text-sm" onClick={() => setCreating(true)}>
+          <button className="btn w-full" onClick={() => setCreating(true)}>
             목록에 없는 기구 등록{query && `: ${query}`}
           </button>
         </div>

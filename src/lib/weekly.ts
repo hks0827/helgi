@@ -179,3 +179,30 @@ export async function buildWeeklyReview(weekStart: string): Promise<WeeklyReview
     rirMissing,
   }
 }
+
+export interface WeekTrend {
+  weekStart: string
+  sessions: number
+  /** 유산소를 뺀 완료·중단 세트 수(횟수가 있는 세트) */
+  sets: number
+}
+
+/** endWeekStart까지 n주의 주별 운동 횟수와 세트 수. 점검 탭 위 막대에 쓴다. */
+export async function weeklyTrend(endWeekStart: string, n: number): Promise<WeekTrend[]> {
+  const start = addDays(endWeekStart, -7 * (n - 1))
+  const sessions = (await db.sessions.where('date').between(start, addDays(endWeekStart, 6), true, true).toArray()).filter((s) => s.endedAt > 0)
+  const entries = (await Promise.all(sessions.map((s) => db.entries.where('sessionId').equals(s.id).toArray())))
+    .flat()
+    .filter((e) => e.status === 'done' || e.status === 'stopped')
+  const [eqs, sets] = await Promise.all([resolveEquipmentMany(entries.map((e) => e.equipmentId)), loadSetsByEntry(entries.map((e) => e.id))])
+  const weekOf = new Map(sessions.map((s) => [s.id, weekStartOf(s.date)]))
+  const out = Array.from({ length: n }, (_, i) => ({ weekStart: addDays(start, 7 * i), sessions: 0, sets: 0 }))
+  const byWeek = new Map(out.map((w) => [w.weekStart, w]))
+  for (const s of sessions) byWeek.get(weekOf.get(s.id)!)!.sessions++
+  for (const e of entries) {
+    if (eqs.get(e.equipmentId)?.loadType === 'cardio') continue
+    const w = byWeek.get(weekOf.get(e.sessionId)!)
+    if (w) w.sets += (sets.get(e.id) ?? []).filter((x) => (x.reps ?? 0) > 0).length
+  }
+  return out
+}
