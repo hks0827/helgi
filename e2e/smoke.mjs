@@ -4,7 +4,8 @@
  * 1. 옛 기기 DB(v1 스키마, 기록 1개)에서 최신 버전으로 업그레이드되어 기록이 보이는가
  * 2. 헬스장 선택 -> 지난번 루틴 불러오기 -> 기록(저장 알림) -> 종목 추가 -> 아래 운동 끝내기 -> 요약
  * 3. 다시 열어 수정 -> 종료, 기록 삭제, 진행 중 기록 삭제
- * 4. 휴대폰 뒤로 가기: 시트는 닫히고 화면은 남는다, 요약에서 뒤로 가도 끝난 운동 화면으로 튕기지 않는다
+ * 4. 휴대폰 뒤로 가기: 시트는 닫히고 화면은 남는다, 요약에서 뒤로 가도 끝난 운동 화면으로 튕기지 않는다,
+ *    아래 탭 이동은 기록을 쌓지 않아 뒤로 가기가 하위 화면 -> 탭 -> 홈 순서로 한 단계씩 간다
  * 5. 그동안 화면 오류나 앱 오류 기록이 하나도 없는가
  *
  * 사용: npm run build && npm run e2e   (BASE_PATH로 빌드했다면 같은 값으로 실행)
@@ -177,6 +178,70 @@ try {
   await page.waitForURL(/#\/history$/)
   await page.waitForTimeout(300)
   check(!(await text()).includes('진행 중'), '진행 중 기록이 남아 있음')
+
+  step = '탭 이동과 뒤로 가기'
+  {
+    // 앱을 처음 연 것처럼 새 문서로 연다(앞선 시험의 해시 이동 기록과 섞이지 않게).
+    const tab = page
+    await tab.goto('about:blank')
+    await tab.goto(`${APP}#/`)
+    await tab.getByText('오늘 어디서 운동하나요?').waitFor()
+    const hash = () => new URL(tab.url()).hash.replace(/^#/, '') || '/'
+    const nav = (label) => tab.locator('nav a', { hasText: label }).click()
+    const settle = async (expect) => {
+      await tab.waitForFunction((h) => (location.hash.replace(/^#/, '') || '/') === h, expect, { timeout: 3000 })
+      await tab.waitForTimeout(150)
+    }
+    const startLength = await tab.evaluate(() => history.length)
+
+    for (const [label, path] of [['기록', '/history'], ['점검', '/weekly'], ['헬스장', '/gyms'], ['설정', '/settings']]) {
+      await nav(label)
+      await settle(path)
+    }
+    check((await tab.evaluate(() => history.length)) === startLength + 1, '탭을 누를 때마다 기록이 쌓임')
+    await tab.goBack()
+    await settle('/')
+    check(hash() === '/', `탭에서 뒤로 갔는데 홈이 아님: ${hash()}`)
+
+    // 헬스장 -> 헬스장 상세 -> 뒤로: 헬스장 목록 -> 뒤로: 홈
+    await nav('헬스장')
+    await settle('/gyms')
+    await tab.locator('a[href*="#/gyms/"]').first().click()
+    await tab.waitForURL(/#\/gyms\/[^/]+$/)
+    await tab.goBack()
+    await settle('/gyms')
+    await tab.goBack()
+    await settle('/')
+
+    // 하위 화면에서 다른 탭으로 가면 하위 화면은 걷히고, 뒤로 가면 홈
+    await nav('헬스장')
+    await settle('/gyms')
+    await tab.locator('a[href*="#/gyms/"]').first().click()
+    await tab.waitForURL(/#\/gyms\/[^/]+$/)
+    await nav('기록')
+    await settle('/history')
+    await tab.goBack()
+    await settle('/')
+
+    // 하위 화면에서 홈 탭: 맨 아래 홈으로 돌아간다
+    await nav('헬스장')
+    await settle('/gyms')
+    await tab.locator('a[href*="#/gyms/"]').first().click()
+    await tab.waitForURL(/#\/gyms\/[^/]+$/)
+    await nav('홈')
+    await settle('/')
+    check((await tab.evaluate(() => history.state?.idx)) === 0, '홈 탭을 눌렀는데 기록이 남아 있음')
+
+    // 점검 -> 몸 상태 -> 점검으로: 기록이 쌓이지 않고 점검으로 돌아간다
+    await nav('점검')
+    await settle('/weekly')
+    await tab.locator('a', { hasText: '인바디 기록' }).click()
+    await settle('/body')
+    await tab.locator('a', { hasText: '점검으로' }).click()
+    await settle('/weekly')
+    await tab.goBack()
+    await settle('/')
+  }
 
   step = '오류 기록 없음'
   const logged = await page.evaluate(() => localStorage.getItem('helgi.errors'))

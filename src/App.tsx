@@ -1,4 +1,5 @@
-import { HashRouter, NavLink, Route, Routes, useLocation } from 'react-router-dom'
+import { useRef, type MouseEvent } from 'react'
+import { HashRouter, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { ErrorBoundary } from './components/ErrorBoundary.tsx'
 import { ErrorToast } from './components/ErrorToast.tsx'
 import { Home } from './pages/Home.tsx'
@@ -12,26 +13,77 @@ import { Settings } from './pages/Settings.tsx'
 import { Weekly } from './pages/Weekly.tsx'
 import { Body } from './pages/Body.tsx'
 
+const TABS = [
+  { to: '/', label: '홈' },
+  { to: '/history', label: '기록' },
+  { to: '/weekly', label: '점검' },
+  { to: '/gyms', label: '헬스장' },
+  { to: '/settings', label: '설정' },
+] as const
+
+/** 이 탭에서 앱이 쌓은 기록 중 지금 몇 번째인가. 앱 밖에서 생긴 기록은 0으로 본다. */
+function historyIndex(): number {
+  const idx = (window.history.state as { idx?: unknown } | null)?.idx
+  return typeof idx === 'number' && idx > 0 ? idx : 0
+}
+
+/**
+ * 아래 탭 이동은 기록을 쌓지 않는다.
+ *
+ * 기록은 항상 [홈, 탭, 그 탭에서 들어간 화면...] 모양을 유지한다.
+ * 탭을 누르면 쌓인 하위 화면을 걷어 내고 탭 자리를 바꾼다. 그래서 뒤로 가기는
+ * 하위 화면 -> 탭 첫 화면 -> 홈 -> 앱 나가기 순서로 한 단계씩 간다.
+ */
+function useTabNavigate() {
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
+  const pending = useRef<string | null>(null)
+
+  return (to: string) => {
+    // 되돌아가는 중에 다시 누르면 도착할 탭만 바꾼다.
+    if (pending.current) {
+      pending.current = to
+      return
+    }
+    const idx = historyIndex()
+    if (to !== '/' && idx === 0) {
+      // 홈(맨 아래)에서 탭으로: 한 칸 쌓는다. 앱을 탭 화면으로 열었다면 맨 아래를 홈으로 바꿔 둔다.
+      if (pathname !== '/') navigate('/', { replace: true })
+      navigate(to)
+      return
+    }
+    const back = to === '/' ? idx : idx - 1
+    if (back <= 0) {
+      if (pathname !== to) navigate(to, { replace: true })
+      return
+    }
+    pending.current = to
+    const onPop = () => {
+      window.removeEventListener('popstate', onPop)
+      const target = pending.current!
+      pending.current = null
+      navigate(target, { replace: true })
+    }
+    window.addEventListener('popstate', onPop)
+    window.history.go(-back)
+  }
+}
+
 function Nav() {
+  const goTab = useTabNavigate()
   const cls = ({ isActive }: { isActive: boolean }) =>
     `flex-1 py-3 text-center text-sm ${isActive ? 'text-emerald-400' : 'text-slate-400'}`
+  const onClick = (to: string) => (e: MouseEvent) => {
+    e.preventDefault()
+    goTab(to)
+  }
   return (
     <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-slate-800 bg-[#0b0f14] pb-[env(safe-area-inset-bottom)]">
-      <NavLink to="/" end className={cls}>
-        홈
-      </NavLink>
-      <NavLink to="/history" className={cls}>
-        기록
-      </NavLink>
-      <NavLink to="/weekly" className={cls}>
-        점검
-      </NavLink>
-      <NavLink to="/gyms" className={cls}>
-        헬스장
-      </NavLink>
-      <NavLink to="/settings" className={cls}>
-        설정
-      </NavLink>
+      {TABS.map((t) => (
+        <NavLink key={t.to} to={t.to} end={t.to === '/'} className={cls} onClick={onClick(t.to)}>
+          {t.label}
+        </NavLink>
+      ))}
     </nav>
   )
 }
