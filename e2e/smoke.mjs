@@ -2,7 +2,7 @@
  * 핵심 흐름 자동 시험. 배포 전에 CI에서 실행하고, 하나라도 실패하면 배포하지 않는다.
  *
  * 1. 옛 기기 DB(v1 스키마, 기록 1개)에서 최신 버전으로 업그레이드되어 기록이 보이는가
- * 2. 헬스장 선택 -> 지난번 루틴 불러오기 -> 기록 -> 종목 추가 -> 종료 -> 요약
+ * 2. 헬스장 선택 -> 지난번 루틴 불러오기 -> 기록(저장 알림) -> 종목 추가 -> 아래 운동 끝내기 -> 요약
  * 3. 다시 열어 수정 -> 종료, 기록 삭제, 진행 중 기록 삭제
  * 4. 휴대폰 뒤로 가기: 시트는 닫히고 화면은 남는다, 요약에서 뒤로 가도 끝난 운동 화면으로 튕기지 않는다
  * 5. 그동안 화면 오류나 앱 오류 기록이 하나도 없는가
@@ -129,13 +129,15 @@ try {
 
   step = '기록과 종목 추가'
   await page.locator('button', { hasText: '이대로 완료' }).click()
+  await page.getByRole('status').filter({ hasText: '저장됨' }).waitFor({ timeout: 3000 })
   await page.locator('button', { hasText: '종목 추가' }).click()
   await page.locator('ul.divide-y li button', { hasText: '바벨 컬' }).click()
   await page.locator('button', { hasText: '이대로 완료' }).click()
   await page.waitForTimeout(300)
 
   step = '종료와 요약'
-  await page.locator('header button', { hasText: /^종료$/ }).click()
+  await page.getByText('모든 종목을 기록했습니다').waitFor({ timeout: 3000 })
+  await page.locator('#finish-session').click()
   await page.waitForURL(/\/summary$/)
   await page.getByText('다시 열어 수정').waitFor()
   check((await text()).includes('바벨 컬'), '요약에 추가한 종목이 없음')
