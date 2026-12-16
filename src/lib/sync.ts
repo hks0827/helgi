@@ -254,14 +254,26 @@ async function applyRemote(rows: RemoteRow[]): Promise<void> {
 }
 
 let inflight: Promise<void> | null = null
+let again = false
 
-/** push 후 pull. 이미 돌고 있으면 그 작업을 기다린다. */
+/**
+ * push 후 pull. 이미 돌고 있으면 그 작업이 끝난 뒤 한 번 더 돈다.
+ * 돌고 있는 동안 생긴 로컬 변경(예: 받기 중에 저장한 종목)은 이번 push에 실리지 않았으므로,
+ * 다시 돌지 않으면 다음 저장이나 화면 복귀 때까지 서버에 올라가지 않는다.
+ */
 export function syncNow(): Promise<void> {
-  if (!inflight) {
-    inflight = runSync().finally(() => {
-      inflight = null
-    })
+  if (inflight) {
+    again = true
+    return inflight
   }
+  inflight = (async () => {
+    do {
+      again = false
+      await runSync()
+    } while (again)
+  })().finally(() => {
+    inflight = null
+  })
   return inflight
 }
 

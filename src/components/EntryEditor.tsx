@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { PAIN_AREAS, type LoadType, type Side } from '../db.ts'
 import { compatible, defaultDraft, isWeight, summaryShort, type SetDraft } from '../lib/format.ts'
 import { saveEntry } from '../lib/records.ts'
+import { recordError } from '../lib/errors.ts'
 import { targetLabel, type Target } from '../lib/progression.ts'
 import type { EntryRow } from '../lib/summary.ts'
 import { monthDay } from '../lib/dates.ts'
@@ -51,6 +52,8 @@ export function EntryEditor({ row, onSaved }: { row: EntryRow; onSaved: () => vo
   const [pain, setPain] = useState<string | undefined>()
   const [note, setNote] = useState(row.entry.note ?? '')
   const [rir, setRir] = useState<number | undefined>(row.entry.rir)
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
 
   const unilateral = row.eq.exercise.unilateral
   const drafts = (): SetDraft[] => perSet ?? Array.from({ length: count }, () => ({ ...base }))
@@ -67,10 +70,26 @@ export function EntryEditor({ row, onSaved }: { row: EntryRow; onSaved: () => vo
     setPerSet(null)
   }
 
-  const finish = async (sets: SetDraft[]) => {
-    await saveEntry(row.entry.id, sets, 'done', { note: note.trim() || undefined, rir })
-    onSaved()
+  /**
+   * 저장은 한 번에 하나만. 저장 중에는 버튼을 막고, 실패하면 조용히 넘어가지 않고 이 자리에 알린다
+   * (저장이 안 됐는데 화면이 그대로면 사용자는 눌러도 반응이 없다고 느낀다).
+   */
+  const save = async (status: 'done' | 'skipped' | 'stopped', sets: SetDraft[], extra: Parameters<typeof saveEntry>[3], beforeNext?: () => void) => {
+    if (saving) return
+    setSaving(true)
+    setSaveError(null)
+    try {
+      await saveEntry(row.entry.id, sets, status, extra)
+      beforeNext?.()
+      onSaved()
+    } catch (err) {
+      recordError('종목 저장', err)
+      setSaveError(`저장하지 못했습니다: ${(err as Error)?.message ?? err}. 다시 눌러 보세요.`)
+    } finally {
+      setSaving(false)
+    }
   }
+  const finish = (sets: SetDraft[]) => save('done', sets, { note: note.trim() || undefined, rir })
 
   return (
     <div className="space-y-3">
@@ -155,26 +174,25 @@ export function EntryEditor({ row, onSaved }: { row: EntryRow; onSaved: () => vo
         onChange={(e) => setNote(e.target.value)}
       />
 
+      {saveError && <p role="alert" className="rounded-lg bg-rose-950 p-2 text-sm text-rose-200">{saveError}</p>}
       <div className="grid grid-cols-2 gap-2">
         {lastUsable && row.entry.status === 'pending' ? (
-          <button className="h-12 rounded-xl bg-slate-700 font-semibold" onClick={() => finish(row.last!.sets)}>
+          <button className="h-12 rounded-xl bg-slate-700 font-semibold disabled:opacity-50" disabled={saving} onClick={() => finish(row.last!.sets)}>
             지난번과 같게
           </button>
         ) : (
           <span />
         )}
-        <button className="h-12 rounded-xl bg-emerald-500 font-semibold text-slate-950" onClick={() => finish(drafts())}>
-          이대로 완료
+        <button className="h-12 rounded-xl bg-emerald-500 font-semibold text-slate-950 disabled:opacity-50" disabled={saving} onClick={() => finish(drafts())}>
+          {saving ? '저장 중…' : '이대로 완료'}
         </button>
       </div>
       <div className="flex justify-between text-sm text-slate-400">
         <button onClick={() => setPerSet(perSet ? null : drafts())}>{perSet ? '묶음 입력으로' : '세트별로 다르게'}</button>
         <div className="flex gap-4">
           <button
-            onClick={async () => {
-              await saveEntry(row.entry.id, [], 'skipped')
-              onSaved()
-            }}
+            disabled={saving}
+            onClick={() => save('skipped', [], {})}
           >
             생략
           </button>
@@ -205,11 +223,8 @@ export function EntryEditor({ row, onSaved }: { row: EntryRow; onSaved: () => vo
           />
           <button
             className="h-12 w-full rounded-xl bg-amber-500 font-semibold text-slate-950"
-            onClick={async () => {
-              await saveEntry(row.entry.id, drafts().slice(0, done), 'stopped', { painArea: pain, note: note.trim() || undefined })
-              setStopOpen(false)
-              onSaved()
-            }}
+            disabled={saving}
+            onClick={() => save('stopped', drafts().slice(0, done), { painArea: pain, note: note.trim() || undefined }, () => setStopOpen(false))}
           >
             중단으로 기록
           </button>
