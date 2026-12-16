@@ -12,6 +12,7 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
   const location = useLocation()
   const navigate = useNavigate()
   const pushed = useRef(false)
+  const downOnBackdrop = useRef(false)
   const onTop = (location.state as { sheet?: string } | null)?.sheet === key
 
   useEffect(() => {
@@ -49,8 +50,19 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
 
   if (!open) return null
   return (
-    <div className="fixed inset-0 z-50 flex flex-col justify-end bg-black/60" onClick={onClose}>
-      <div className="max-h-[90vh] overflow-y-auto rounded-t-2xl bg-slate-900 p-4 pb-8" onClick={(e) => e.stopPropagation()}>
+    <div
+      className="fixed inset-0 z-50 flex flex-col justify-end bg-black/60"
+      // 바깥을 눌러 닫기는 누르기 시작한 곳도 바깥일 때만. 키보드가 내려가며 화면이 움직이면
+      // 버튼을 누른 손가락이 바깥에서 떨어져 시트가 그냥 닫히는(등록이 안 된 것처럼 보이는) 일을 막는다.
+      onPointerDown={(e) => {
+        downOnBackdrop.current = e.target === e.currentTarget
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && downOnBackdrop.current) onClose()
+        downOnBackdrop.current = false
+      }}
+    >
+      <div className="max-h-[90dvh] overflow-y-auto rounded-t-2xl bg-slate-900 p-4 pb-8">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-lg font-semibold">{title}</h2>
           <button className="px-2 py-1 text-slate-400" onClick={onClose}>

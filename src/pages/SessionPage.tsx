@@ -5,6 +5,7 @@ import { BODY_PARTS, db, type Equipment, type Exercise } from '../db.ts'
 import { EntryEditor } from '../components/EntryEditor.tsx'
 import { EquipmentForm } from '../components/EquipmentForm.tsx'
 import { Sheet } from '../components/Sheet.tsx'
+import { SyncBadge } from '../components/SyncBadge.tsx'
 import { SLOT_LABEL, monthDay, weekdayKo } from '../lib/dates.ts'
 import { summaryShort } from '../lib/format.ts'
 import { addEntry, createEquipment, deleteSession, endSession, matchesQuery, moveEntry, removeEntry } from '../lib/records.ts'
@@ -73,6 +74,8 @@ export function SessionPage() {
           종료
         </button>
       </header>
+
+      <SyncBadge />
 
       {rows.length === 0 && <p className="rounded-xl bg-slate-900 p-4 text-sm text-slate-400">종목을 추가해서 시작하세요.</p>}
 
