@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { db, type InBody } from '../db.ts'
 import { Chips } from '../components/Chips.tsx'
 import { Sheet } from '../components/Sheet.tsx'
@@ -34,6 +34,8 @@ function Delta({ cur, prev, unit }: { cur?: number; prev?: number; unit: string 
 
 /** 체성분(인바디) 측정 목록과 최근 체감 기록 */
 export function Body() {
+  const location = useLocation()
+  const navigate = useNavigate()
   const list = useLiveQuery(listInBody)
   const checkins = useLiveQuery(async () => {
     const rows = await db.checkins.orderBy('date').reverse().limit(14).toArray()
@@ -49,7 +51,18 @@ export function Body() {
     <div className="space-y-5">
       <header className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">몸 상태</h1>
-        <Link to="/weekly" className="text-sm text-slate-400">
+        {/* 점검에서 들어왔으면 되돌아가서 점검 -> 몸 상태 -> 점검으로 기록이 쌓이지 않게 한다. */}
+        <Link
+          to="/weekly"
+          replace
+          className="text-sm text-slate-400"
+          onClick={(e) => {
+            if ((location.state as { fromWeekly?: boolean } | null)?.fromWeekly) {
+              e.preventDefault()
+              navigate(-1)
+            }
+          }}
+        >
           점검으로
         </Link>
       </header>

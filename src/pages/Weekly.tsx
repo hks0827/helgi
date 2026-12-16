@@ -179,7 +179,7 @@ function BodySection({ review }: { review: WeeklyReview }) {
     <section className="space-y-2">
       <div className="flex items-baseline justify-between">
         <h2 className="font-semibold">체감 · 체성분</h2>
-        <Link to="/body" className="text-sm text-slate-400">
+        <Link to="/body" state={{ fromWeekly: true }} className="text-sm text-slate-400">
           인바디 기록
         </Link>
       </div>
