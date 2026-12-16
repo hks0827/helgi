@@ -302,11 +302,24 @@ async function runSync(): Promise<void> {
     const t = Date.now()
     localStorage.setItem(LS.lastSyncedAt, String(t))
     setState({ lastSyncedAt: t, error: pushErrors.length ? pushErrors.join('\n') : null })
+    if (pushErrors.length) retryLater()
+    else failures = 0
   } catch (err) {
     setState({ error: (err as Error).message })
+    retryLater()
   } finally {
     setState({ running: false })
   }
+}
+
+/**
+ * 실패하면(헬스장 지하처럼 네트워크가 끊기는 곳) 다음 저장이나 화면 복귀를 기다리지 않고 5초, 10초, 20초... 최대 1분 간격으로 다시 시도한다.
+ * 기록은 기기에 먼저 저장되므로 동기화가 늦어도 잃지 않는다.
+ */
+let failures = 0
+function retryLater() {
+  failures++
+  scheduleSync(Math.min(60_000, 5_000 * 2 ** (failures - 1)))
 }
 
 /** 서버 커서를 처음으로 돌려 전체를 다시 받는다. */

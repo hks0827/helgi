@@ -200,9 +200,20 @@ export interface EquipmentInput {
 export const DEFAULT_STEP: Record<LoadType, number> = { kg: 5, lb: 10, pin: 1, cardio: 1, bodyweight: 1 }
 
 /** 이름이 같은 동작이 있으면 재사용하고, 없으면 만든다. 다른 헬스장의 같은 기구와 기록이 묶인다. */
-async function upsertExercise(input: EquipmentInput, t: number): Promise<Exercise> {
+/**
+ * 이름으로 동작을 찾아 쓰고, 없으면 만든다.
+ * keep이면 이미 있는 동작의 부위와 한쪽씩 여부는 그대로 두고 별칭만 더한다. 다른 헬스장에 같은 동작의 기구를
+ * 새로 등록할 때, 폼의 기본값(부위 가슴)이 기존 동작을 덮어써 다른 헬스장 기록의 부위까지 바뀌던 것을 막는다.
+ */
+async function upsertExercise(input: EquipmentInput, t: number, keep = false): Promise<Exercise> {
   const name = input.name.trim()
   const found = await db.exercises.where('name').equals(name).first()
+  if (found && keep) {
+    const aliases = [...new Set([...found.aliases, ...input.aliases])]
+    if (aliases.length === found.aliases.length) return found
+    await db.exercises.update(found.id, { aliases, updatedAt: t })
+    return { ...found, aliases, updatedAt: t }
+  }
   if (found) {
     const patch = { bodyPart: input.bodyPart, unilateral: input.unilateral, aliases: input.aliases, updatedAt: t }
     await db.exercises.update(found.id, patch)
@@ -224,7 +235,7 @@ async function upsertExercise(input: EquipmentInput, t: number): Promise<Exercis
 export async function createEquipment(gymId: string, input: EquipmentInput): Promise<string> {
   const t = now()
   return db.transaction('rw', db.exercises, db.equipment, async () => {
-    const exercise = await upsertExercise(input, t)
+    const exercise = await upsertExercise(input, t, true)
     const existing = await db.equipment
       .where('gymId')
       .equals(gymId)

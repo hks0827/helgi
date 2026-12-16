@@ -2,7 +2,7 @@
  * 핵심 흐름 자동 시험. 배포 전에 CI에서 실행하고, 하나라도 실패하면 배포하지 않는다.
  *
  * 1. 옛 기기 DB(v1 스키마, 기록 1개)에서 최신 버전으로 업그레이드되어 기록이 보이는가
- * 2. 헬스장 선택 -> 지난번 루틴 불러오기 -> 기록(저장 알림) -> 종목 추가 -> 아래 운동 끝내기 -> 요약
+ * 2. 헬스장 선택 -> 지난번 루틴 불러오기 -> 기록(저장 알림) -> 종목 추가 -> 새 기구 등록, 소수 무게 -> 아래 운동 끝내기 -> 요약
  * 3. 다시 열어 수정 -> 종료, 기록 삭제, 진행 중 기록 삭제
  * 4. 휴대폰 뒤로 가기: 시트는 닫히고 화면은 남는다, 요약에서 뒤로 가도 끝난 운동 화면으로 튕기지 않는다,
  *    아래 탭 이동은 기록을 쌓지 않아 뒤로 가기가 하위 화면 -> 탭 -> 홈 순서로 한 단계씩 간다
@@ -135,6 +135,24 @@ try {
   await page.locator('ul.divide-y li button', { hasText: '바벨 컬' }).click()
   await page.locator('button', { hasText: '이대로 완료' }).click()
   await page.waitForTimeout(300)
+
+  step = '새 기구 등록하고 추가'
+  await page.locator('button', { hasText: '종목 추가' }).click()
+  await page.getByPlaceholder('이름이나 별칭으로 검색').fill('케이블 크런치')
+  await page.locator('button', { hasText: '목록에 없는 기구 등록' }).click()
+  await page.locator('button', { hasText: '등록하고 추가' }).click()
+  await page.getByPlaceholder('이름이나 별칭으로 검색').waitFor({ state: 'detached', timeout: 3000 })
+  check(page.url() === sessionUrl, `기구 등록 후 화면이 바뀜: ${page.url()}`)
+  await page.getByText('이 기구의 첫 기록입니다').waitFor({ timeout: 3000 }).catch(() => {})
+  check((await text()).includes('케이블 크런치'), '등록한 기구가 운동에 추가되지 않음')
+
+  step = '무게 직접 입력(소수점)'
+  const weight = page.locator('input[inputmode="decimal"]').first()
+  await weight.click()
+  await weight.pressSequentially('12.5')
+  check((await weight.inputValue()) === '12.5', `무게 입력이 ${await weight.inputValue()}로 바뀜`)
+  await page.locator('button', { hasText: '이대로 완료' }).click()
+  await page.getByText('12.5kg').first().waitFor({ timeout: 3000 })
 
   step = '종료와 요약'
   await page.getByText('모든 종목을 기록했습니다').waitFor({ timeout: 3000 })
