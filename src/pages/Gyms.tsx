@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { db } from '../db.ts'
 import { createGym } from '../lib/records.ts'
@@ -17,9 +17,13 @@ export function Gyms() {
   })
   const [name, setName] = useState('')
 
+  const nameRef = useRef<HTMLInputElement>(null)
+
+  // 한글 조합 중인 글자가 상태에 늦게 들어와도 되게 입력 칸의 실제 값을 읽는다.
   const add = async () => {
-    if (!name.trim()) return
-    const id = await createGym(name)
+    const typed = (nameRef.current?.value ?? name).trim()
+    if (!typed) return
+    const id = await createGym(typed)
     setName('')
     navigate(`/gyms/${id}`)
   }
@@ -42,6 +46,7 @@ export function Gyms() {
         <input
           className="h-11 flex-1 rounded-lg bg-slate-900 px-3"
           placeholder="새 헬스장 이름 (예: 회사)"
+          ref={nameRef}
           value={name}
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && add()}

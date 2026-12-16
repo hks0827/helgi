@@ -154,6 +154,21 @@ try {
   await page.locator('button', { hasText: '이대로 완료' }).click()
   await page.getByText('12.5kg').first().waitFor({ timeout: 3000 })
 
+  step = '한글 조합 중 이름으로 기구 등록'
+  // 폰 한글 키보드처럼 입력 이벤트 없이 칸에만 글자가 들어간 상태. 버튼이 흐리지 않고 칸의 값으로 등록되어야 한다.
+  await page.locator('button', { hasText: '종목 추가' }).click()
+  await page.locator('button', { hasText: '목록에 없는 기구 등록' }).click()
+  await page.getByPlaceholder('예: 레그 컬').evaluate((el) => {
+    el.value = '케이블 킥백'
+  })
+  const register = page.locator('button', { hasText: '등록하고 추가' })
+  check(!(await register.isDisabled()), '이름이 있는데 등록 버튼이 흐림')
+  await register.click()
+  await page.getByText('이 기구의 첫 기록입니다').waitFor({ timeout: 3000 }).catch(() => {})
+  check((await text()).includes('케이블 킥백'), '조합 중 이름으로 등록되지 않음')
+  await page.locator('button', { hasText: '이대로 완료' }).click()
+  await page.waitForTimeout(300)
+
   step = '종료와 요약'
   await page.getByText('모든 종목을 기록했습니다').waitFor({ timeout: 3000 })
   await page.locator('#finish-session').click()
