@@ -215,6 +215,59 @@ try {
   await page.waitForTimeout(300)
   check(!(await text()).includes('진행 중'), '진행 중 기록이 남아 있음')
 
+  step = '지난 날짜 기록 추가'
+  {
+    await page.goto(`${APP}#/history`)
+    await page.locator('button', { hasText: '+ 기록 추가' }).click()
+    const past = await page.evaluate(() => {
+      const d = new Date()
+      d.setDate(d.getDate() - 2)
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    })
+    await page.getByLabel('날짜').fill(past)
+    await page.locator('button', { hasText: /^점심$/ }).click()
+    await page.locator('button', { hasText: '이 날짜로 기록 시작' }).click()
+    await page.waitForURL(/#\/session\/[^/]+$/)
+    const pastId = page.url().split('/').pop()
+    await page.getByText('지난 날짜').waitFor({ timeout: 3000 })
+    // 하루 전(시드) 기록은 고른 날짜보다 뒤라서 지난번 값으로 쓰지 않는다.
+    await page.locator('button', { hasText: '종목 추가' }).click()
+    await page.locator('ul.divide-y li button', { hasText: '레그 익스텐션' }).click()
+    await page.getByText('이 기구의 첫 기록입니다').waitFor({ timeout: 3000 })
+    await page.locator('button', { hasText: '이대로 완료' }).click()
+    await page.getByText('모든 종목을 기록했습니다').waitFor({ timeout: 3000 })
+    await page.locator('#finish-session').click()
+    await page.waitForURL(/\/summary$/)
+    await page.getByText('다시 열어 수정').waitFor()
+    const [m, d] = past.split('-').slice(1).map(Number)
+    check((await text()).includes(`${m}.${d}`), `요약에 고른 날짜(${m}.${d})가 없음`)
+    const saved = await page.evaluate(
+      (id) =>
+        new Promise((resolve, reject) => {
+          const req = indexedDB.open('helgi')
+          req.onsuccess = () => {
+            const tx = req.result.transaction(['sessions', 'entries'], 'readonly')
+            const out = {}
+            tx.objectStore('sessions').get(id).onsuccess = (e) => (out.session = e.target.result)
+            tx.objectStore('entries').getAll().onsuccess = (e) => (out.entries = e.target.result)
+            tx.oncomplete = () => (req.result.close(), resolve(out))
+            tx.onerror = () => reject(tx.error)
+          }
+        }),
+      pastId,
+    )
+    const mine = saved.entries.find((e) => e.sessionId === pastId)
+    const seeded = saved.entries.find((e) => e.id === 'e1')
+    check(saved.session?.date === past, `세션 날짜가 ${saved.session?.date}`)
+    check(saved.session && saved.session.endedAt - saved.session.startedAt === 3600000, '지난 날짜 세션의 끝 시각이 시작 후 1시간이 아님')
+    check(mine && seeded && mine.completedAt < seeded.completedAt, '지난 날짜 기록이 최근 기록보다 뒤로 저장됨')
+    // 기록 탭에서 날짜 순서: 하루 전 기록이 그제 기록보다 위
+    await page.goto(`${APP}#/history`)
+    await page.getByText(`${m}.${d}`).first().waitFor()
+    const listText = await text()
+    check(listText.indexOf(`${m}.${d}`) > listText.indexOf('1종목'), '기록 탭에서 지난 날짜 기록이 날짜 순으로 놓이지 않음')
+  }
+
   step = '탭 이동과 뒤로 가기'
   {
     // 앱을 처음 연 것처럼 새 문서로 연다(앞선 시험의 해시 이동 기록과 섞이지 않게).

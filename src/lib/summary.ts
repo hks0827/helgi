@@ -30,8 +30,12 @@ export async function loadRows(sessionId: string, withHistory: boolean): Promise
   if (withHistory) {
     // 통증 경고는 동작 기준(다른 헬스장의 같은 동작 포함), 직전 기록과 목표는 기구 기준이다.
     const exerciseIds = [...new Set([...eqs.values()].map((eq) => eq.exercise.id))]
-    const related = exerciseIds.length ? await db.equipment.where('exerciseId').anyOf(exerciseIds).toArray() : []
-    const history = await loadHistory(related.map((e) => e.id), sessionId)
+    const [related, session] = await Promise.all([
+      exerciseIds.length ? db.equipment.where('exerciseId').anyOf(exerciseIds).toArray() : Promise.resolve([]),
+      db.sessions.get(sessionId),
+    ])
+    // 이 세션보다 앞선 기록만 본다. 지난 날짜 운동을 넣을 때도 그날 기준의 지난번 값과 목표가 나온다.
+    const history = await loadHistory(related.map((e) => e.id), sessionId, session)
     const siblings = new Map<string, string[]>()
     for (const e of related) siblings.set(e.exerciseId, [...(siblings.get(e.exerciseId) ?? []), e.id])
     // 세트는 직전 기록(확정 시각 기준)과 목표 계산에 쓰는 마지막 수행(날짜 기준)만 읽는다.
@@ -43,7 +47,6 @@ export async function loadRows(sessionId: string, withHistory: boolean): Promise
     )
     await history.loadSets([...past.values()].flatMap((p) => [p.latest, p.lastPerf]))
     // 코치 목표는 세션 날짜가 속한 주의 것을 쓴다.
-    const session = await db.sessions.get(sessionId)
     const coach = session ? await db.targets.where('weekStart').equals(weekStartOf(session.date)).toArray() : []
     const coachByEq = new Map(coach.map((t) => [t.equipmentId, t]))
     withPast = (row) => {
