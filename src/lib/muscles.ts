@@ -70,3 +70,7 @@ export function contributionLabel(c: Contribution): string {
   const sub = Object.entries(c).filter(([, v]) => v !== 1).map(([k]) => k)
   return [main.length && `주동 1: ${main.join(', ')}`, sub.length && `보조 0.5: ${sub.join(', ')}`].filter(Boolean).join(' / ')
 }
+
+/** 근육당 주간 세트 기준(K2.2): 10~20세트 */
+export const VOLUME_MIN = 10
+export const VOLUME_MAX = 20

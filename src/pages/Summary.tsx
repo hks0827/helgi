@@ -9,6 +9,8 @@ import { saveCheckin } from '../lib/body.ts'
 import { checkinLine, groupSets, setLabel, type SetDraft } from '../lib/format.ts'
 import { deleteSession, reopenSession } from '../lib/records.ts'
 import { loadRows, sessionText } from '../lib/summary.ts'
+import { buildSessionInsight } from '../lib/analysis.ts'
+import { STATUS_LABEL, type ProgressStatus } from '../lib/progression.ts'
 
 export function Summary() {
   const { id = '' } = useParams()
@@ -53,6 +55,8 @@ export function Summary() {
           ]}
         />
       </div>
+
+      <InsightCard sessionId={id} />
 
       <CheckinCard
         sessionId={id}
@@ -130,6 +134,88 @@ export function Summary() {
         </button>
       </div>
     </div>
+  )
+}
+
+const PROGRESS_ORDER: ProgressStatus[] = ['load-up', 'reps-up', 'same', 'down', 'pain', 'new']
+const PROGRESS_CLS: Record<ProgressStatus, string> = {
+  'load-up': 'text-emerald-400',
+  'reps-up': 'text-emerald-300',
+  same: 'text-zinc-300',
+  down: 'text-rose-400',
+  pain: 'text-amber-400',
+  new: 'text-zinc-500',
+}
+
+/** 이번 운동 성과: PR, 직전 수행 대비 진행, 직전 같은 부위 운동과의 볼륨 비교 */
+function InsightCard({ sessionId }: { sessionId: string }) {
+  const data = useLiveQuery(() => buildSessionInsight(sessionId), [sessionId])
+  if (!data) return null
+  const { prs, progress, previous: p } = data
+  const statuses = PROGRESS_ORDER.filter((s) => progress[s]?.length)
+  if (!prs.length && !statuses.length && !p) return null
+  const delta = (a: number, b: number) => {
+    const d = b - a
+    return d > 0 ? `+${d}` : d < 0 ? `${d}` : '같음'
+  }
+  const pct = p && p.volumeKg[0] > 0 ? Math.round(((p.volumeKg[1] - p.volumeKg[0]) / p.volumeKg[0]) * 100) : undefined
+  return (
+    <section className="card space-y-3 p-4" aria-label="이번 운동 성과">
+      <p className="font-semibold">이번 운동 성과</p>
+      {prs.length > 0 && (
+        <ul className="space-y-1.5 rounded-xl bg-amber-500/10 px-3 py-2.5 text-sm ring-1 ring-amber-500/30">
+          {prs.map((x) => (
+            <li key={x.name}>
+              <span className="font-semibold text-amber-300">PR</span> <span className="font-semibold">{x.name}</span>{' '}
+              <span className="text-zinc-300">{x.prs.map((r) => `${r.label}(${r.before})`).join(', ')}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {statuses.length > 0 && (
+        <div className="space-y-1 text-sm">
+          <p className="text-xs text-zinc-400">직전 수행 대비</p>
+          {statuses.map((s) => (
+            <p key={s}>
+              <span className={`font-semibold ${PROGRESS_CLS[s]}`}>
+                {STATUS_LABEL[s]} {progress[s]!.length}
+              </span>{' '}
+              <span className="text-zinc-400">{progress[s]!.join(', ')}</span>
+            </p>
+          ))}
+        </div>
+      )}
+      {p && (
+        <Link to={`/session/${p.session.id}/summary`} className="block rounded-xl bg-zinc-800/60 px-3 py-2.5 text-sm active:bg-zinc-800">
+          <p className="text-xs text-zinc-400">
+            직전 {p.session.bodyParts.join(', ')} 운동 · {monthDay(p.session.date)} {SLOT_LABEL[p.session.slot]} {p.gymName}
+          </p>
+          <dl className="mt-1 grid grid-cols-3 gap-2 tabular-nums">
+            <div>
+              <dt className="text-xs text-zinc-500">세트</dt>
+              <dd>
+                {p.sets[1]} <span className="text-xs text-zinc-400">({delta(p.sets[0], p.sets[1])})</span>
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-zinc-500">총 반복</dt>
+              <dd>
+                {p.reps[1]} <span className="text-xs text-zinc-400">({delta(p.reps[0], p.reps[1])})</span>
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-zinc-500">무게 볼륨</dt>
+              <dd>
+                {pct == null ? '-' : `${pct > 0 ? '+' : ''}${pct}%`}
+              </dd>
+            </div>
+          </dl>
+          <p className="mt-1 text-[11px] text-zinc-500">
+            무게 볼륨: kg·lb 기구의 무게 x 반복 합({p.volumeKg[0].toLocaleString()} → {p.volumeKg[1].toLocaleString()}kg, lb는 kg로 환산). 핀과 맨몸은 세트·반복에만 들어갑니다.
+          </p>
+        </Link>
+      )}
+    </section>
   )
 }
 

@@ -4,6 +4,7 @@
  * 1. 옛 기기 DB(v1 스키마, 기록 1개)에서 최신 버전으로 업그레이드되어 기록이 보이는가
  * 2. 헬스장 선택 -> 지난번 루틴 불러오기 -> 기록(저장 알림) -> 종목 추가 -> 새 기구 등록, 세트 표에 소수 무게 -> 아래 운동 끝내기 -> 요약
  * 3. 다시 열어 수정 -> 종료, 기록 삭제, 진행 중 기록 삭제
+ * 3-1. 운동 직후 분석(직전 수행·같은 부위 비교), 종목 상세(추이 그래프, 개인 기록), 점검 탭의 추이·월간·종목 보기
  * 4. 휴대폰 뒤로 가기: 시트는 닫히고 화면은 남는다, 요약에서 뒤로 가도 끝난 운동 화면으로 튕기지 않는다,
  *    아래 탭 이동은 기록을 쌓지 않아 뒤로 가기가 하위 화면 -> 탭 -> 홈 순서로 한 단계씩 간다
  * 5. 그동안 화면 오류나 앱 오류 기록이 하나도 없는가
@@ -187,6 +188,24 @@ try {
   await page.goto(summaryUrl)
   await page.getByText('다시 열어 수정').waitFor()
 
+  step = '운동 직후 분석과 종목 상세'
+  {
+    const insight = page.locator('section[aria-label="이번 운동 성과"]')
+    await insight.waitFor({ timeout: 5000 })
+    const t = await insight.innerText()
+    check(t.includes('직전 하체 운동'), `직전 같은 부위 비교가 없음: ${t}`)
+    check(t.includes('직전 수행 대비'), `직전 수행 대비 진행이 없음: ${t}`)
+    await page.locator('main a', { hasText: '레그 익스텐션' }).first().click()
+    await page.waitForURL(/#\/exercise\//)
+    await page.getByText('개인 기록').waitFor({ timeout: 5000 })
+    const detail = await text()
+    check(detail.includes('기록 2회'), `종목 상세에 끝낸 기록 2회가 보이지 않음: ${detail.slice(0, 200)}`)
+    check((await page.locator('main svg[role="img"]').count()) === 1, '종목 상세에 추이 그래프가 없음')
+    await page.locator('main button', { hasText: /^볼륨$/ }).click()
+    await page.goBack()
+    await page.waitForURL(/\/summary$/)
+  }
+
   step = '다시 열어 수정'
   await page.locator('button', { hasText: '다시 열어 수정' }).click()
   await page.waitForURL(/#\/session\/[^/]+$/)
@@ -328,6 +347,31 @@ try {
     await settle('/body')
     await tab.locator('a', { hasText: '점검으로' }).click()
     await settle('/weekly')
+    await tab.goBack()
+    await settle('/')
+
+    // 점검 탭의 보기 바꾸기(추이, 월간, 종목)는 기록을 쌓지 않고, 종목 상세에서 뒤로 오면 보던 보기로 돌아온다
+    await nav('점검')
+    await settle('/weekly')
+    const before = await tab.evaluate(() => history.length)
+    const view = (label) => tab.locator('[role="tablist"] button', { hasText: label }).click()
+    await view('추이')
+    await settle('/weekly?v=trend')
+    await tab.getByText('주별 과부하율').first().waitFor()
+    check((await tab.locator('main').innerText()).includes('근육별 주간 세트'), '추이 화면에 근육별 주간 세트가 없음')
+    await view('월간')
+    await settle('/weekly?v=month')
+    await tab.getByText('월간 리포트').waitFor()
+    // 시드 기록(어제, 그제)이 이번 달에 들어가는 날에만 달력 표시를 확인한다.
+    if (new Date().getDate() > 2) check((await tab.locator('main button[aria-label*="운동 1회"]').count()) >= 1, '달력에 운동한 날이 표시되지 않음')
+    await view('종목')
+    await settle('/weekly?v=exercises')
+    check((await tab.evaluate(() => history.length)) === before, '점검 보기를 바꿀 때 기록이 쌓임')
+    await tab.locator('main a[href*="#/exercise/"]', { hasText: '레그 익스텐션' }).click()
+    await tab.waitForURL(/#\/exercise\//)
+    await tab.getByText('개인 기록').waitFor()
+    await tab.goBack()
+    await settle('/weekly?v=exercises')
     await tab.goBack()
     await settle('/')
   }
