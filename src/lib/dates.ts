@@ -28,6 +28,13 @@ export function monthDay(s: string): string {
   return `${d.getMonth() + 1}.${d.getDate()}`
 }
 
+/** 지난 날짜로 넣는 운동의 시작 시각: 그날 점심 12시, 저녁 19시(가져오기 초안과 같은 기본값). */
+export function slotStart(date: string, slot: Slot): number {
+  const d = parseDateStr(date)
+  d.setHours(slot === 'lunch' ? 12 : 19)
+  return d.getTime()
+}
+
 /** 15시 이전은 점심, 이후는 저녁 */
 export function inferSlot(d: Date = new Date()): Slot {
   return d.getHours() < 15 ? 'lunch' : 'dinner'

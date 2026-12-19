@@ -12,7 +12,7 @@ import {
   type SetRecord,
   type Slot,
 } from '../db.ts'
-import { toDateStr } from './dates.ts'
+import { slotStart, toDateStr } from './dates.ts'
 import { type SetDraft } from './format.ts'
 
 export interface ResolvedEquipment {
@@ -39,25 +39,41 @@ export async function suggestGym(slot: Slot, date: Date = new Date()): Promise<s
 }
 
 /**
+ * 운동이 끝난 뒤에 넣고 있는 세션인가: 시작한 지 6시간이 넘었다(지난 날짜로 추가했거나 지난 기록을 다시 연 경우).
+ * 6시간은 걸린 시간 표시가 '-'가 되는 기준과 같다. 자정을 넘겨 이어지는 운동은 여기에 들지 않는다.
+ */
+export function isAfterTheFact(session: Pick<Session, 'startedAt'>, t: number = now()): boolean {
+  return t - session.startedAt > 6 * 60 * 60 * 1000
+}
+
+/**
  * 세션을 시작한다. 같은 헬스장에서 선택한 부위가 겹치는 가장 최근 세션의
  * 종목 순서를 대기 줄로 복사한다. 템플릿은 별도로 저장하지 않는다.
+ *
+ * date에 지난 날짜를 주면 그날 운동을 뒤늦게 넣는 세션이 된다. 시작 시각은 그날의 시간대 기본값이고,
+ * 루틴은 그날 이전의 같은 부위 운동에서 가져온다.
  */
-export async function startSession(input: { gymId: string; slot: Slot; bodyParts: BodyPart[] }): Promise<string> {
+export async function startSession(input: { gymId: string; slot: Slot; bodyParts: BodyPart[]; date?: string }): Promise<string> {
   const t = now()
+  const today = toDateStr(new Date(t))
+  const date = input.date ?? today
+  if (date > today) throw new Error('앞으로 올 날짜에는 기록할 수 없습니다.')
+  if (await getOpenSession()) throw new Error('진행 중인 운동이 있습니다. 먼저 끝내 주세요.')
+  const startedAt = date < today ? slotStart(date, input.slot) : t
   const session: Session = {
     id: uid(),
-    date: toDateStr(new Date(t)),
+    date,
     slot: input.slot,
     gymId: input.gymId,
     bodyParts: input.bodyParts,
-    startedAt: t,
+    startedAt,
     endedAt: 0,
     createdAt: t,
     updatedAt: t,
   }
 
   const previous = (await db.sessions.where('gymId').equals(input.gymId).toArray())
-    .filter((s) => s.endedAt > 0 && s.bodyParts.some((p) => input.bodyParts.includes(p)))
+    .filter((s) => s.endedAt > 0 && s.startedAt < startedAt && s.bodyParts.some((p) => input.bodyParts.includes(p)))
     .sort((a, b) => b.startedAt - a.startedAt)[0]
 
   const templateEntries: Entry[] = []
@@ -112,6 +128,11 @@ export async function saveEntry(
   extra: { painArea?: string; note?: string; rir?: number } = {},
 ): Promise<void> {
   const t = now()
+  const entry = await db.entries.get(entryId)
+  const session = entry && (await db.sessions.get(entry.sessionId))
+  // 뒤늦게 넣는 기록은 그 운동의 시각으로 남긴다. 지금 시각으로 두면 이 기구의 "가장 최근 기록"이 되어
+  // 다음 운동의 지난번 값과 목표가 어긋난다.
+  const completedAt = entry && session && isAfterTheFact(session, t) ? session.startedAt + (entry.order + 1) * 60_000 : t
   const sets: SetRecord[] = drafts.map((d, index) => ({
     id: uid(),
     entryId,
@@ -134,7 +155,7 @@ export async function saveEntry(
       painArea: extra.painArea,
       note: extra.note,
       rir: extra.rir,
-      completedAt: t,
+      completedAt,
       updatedAt: t,
     })
   })
@@ -158,9 +179,14 @@ export async function moveEntry(sessionId: string, entryId: string, delta: -1 | 
   })
 }
 
-/** 세션을 끝낸다. 기록하지 않은 대기 줄은 지운다. */
+/**
+ * 세션을 끝낸다. 기록하지 않은 대기 줄은 지운다.
+ * 뒤늦게 넣은 세션은 끝난 시각을 알 수 없으므로 가져오기 초안처럼 시작 후 1시간으로 둔다.
+ */
 export async function endSession(sessionId: string): Promise<void> {
   const t = now()
+  const session = await db.sessions.get(sessionId)
+  const endedAt = session && isAfterTheFact(session, t) ? session.startedAt + 60 * 60 * 1000 : t
   await db.transaction('rw', db.sessions, db.entries, db.sets, async () => {
     const pending = await db.entries
       .where('sessionId')
@@ -168,7 +194,7 @@ export async function endSession(sessionId: string): Promise<void> {
       .filter((e) => e.status === 'pending')
       .toArray()
     await db.entries.bulkDelete(pending.map((e) => e.id))
-    await db.sessions.update(sessionId, { endedAt: t, updatedAt: t })
+    await db.sessions.update(sessionId, { endedAt, updatedAt: t })
   })
 }
 

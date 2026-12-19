@@ -7,7 +7,7 @@ import { EquipmentForm } from '../components/EquipmentForm.tsx'
 import { Sheet } from '../components/Sheet.tsx'
 import { SyncBadge } from '../components/SyncBadge.tsx'
 import { Icon } from '../components/ui.tsx'
-import { SLOT_LABEL, monthDay, weekdayKo } from '../lib/dates.ts'
+import { SLOT_LABEL, monthDay, toDateStr, weekdayKo } from '../lib/dates.ts'
 import { summaryShort } from '../lib/format.ts'
 import { addEntry, createEquipment, deleteSession, endSession, matchesQuery, moveEntry, removeEntry } from '../lib/records.ts'
 import { loadRows } from '../lib/summary.ts'
@@ -81,6 +81,7 @@ export function SessionPage() {
             <p className="text-sm text-zinc-400">
               {monthDay(session.date)} {weekdayKo(session.date)} {SLOT_LABEL[session.slot]}
               {session.bodyParts.length > 0 && ` · ${session.bodyParts.join(', ')}`}
+              {session.date < toDateStr() && <span className="ml-1.5 rounded-full bg-sky-500/15 px-2 py-0.5 text-xs font-semibold text-sky-400">지난 날짜</span>}
             </p>
             <h1 className="truncate text-2xl font-bold tracking-tight">{gym?.name}</h1>
           </div>

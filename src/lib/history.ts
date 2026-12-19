@@ -136,8 +136,11 @@ export function toPerformance(entry: Entry, date: string, sets: SetRecord[]): Pe
   }
 }
 
-/** 기구들의 완료·중단 기록과 세션을 읽는다. excludeSessionId의 기록은 뺀다(진행 중인 세션 자신). */
-export async function loadHistory(equipmentIds: string[], excludeSessionId?: string): Promise<History> {
+/**
+ * 기구들의 완료·중단 기록과 세션을 읽는다. excludeSessionId의 기록은 뺀다(진행 중인 세션 자신).
+ * before를 주면 그 세션보다 먼저 시작한 세션의 기록만 남긴다(지난 날짜 운동을 넣을 때 그 뒤의 기록을 "지난번"으로 쓰지 않게).
+ */
+export async function loadHistory(equipmentIds: string[], excludeSessionId?: string, before?: Pick<Session, 'startedAt'>): Promise<History> {
   const ids = unique(equipmentIds)
   const lists = await Promise.all(ids.map((id) => db.entries.where('equipmentId').equals(id).toArray()))
   const byEquipment = new Map(
@@ -147,6 +150,11 @@ export async function loadHistory(equipmentIds: string[], excludeSessionId?: str
     ]),
   )
   const sessionIds = unique([...byEquipment.values()].flat().map((e) => e.sessionId))
-  const sessions = await db.sessions.bulkGet(sessionIds)
-  return new History(byEquipment, new Map(sessions.filter((s): s is Session => !!s).map((s) => [s.id, s])))
+  let sessions = (await db.sessions.bulkGet(sessionIds)).filter((s): s is Session => !!s)
+  if (before) {
+    sessions = sessions.filter((s) => s.startedAt < before.startedAt)
+    const keep = new Set(sessions.map((s) => s.id))
+    for (const [id, list] of byEquipment) byEquipment.set(id, list.filter((e) => keep.has(e.sessionId)))
+  }
+  return new History(byEquipment, new Map(sessions.map((s) => [s.id, s])))
 }
