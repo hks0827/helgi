@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { monthDay, toDateStr } from '../lib/dates.ts'
 import { inbodyLine, summaryShort } from '../lib/format.ts'
 import { STATUS_LABEL, targetLabel, type ProgressStatus } from '../lib/progression.ts'
@@ -15,6 +15,8 @@ import {
   type WeekTrend,
 } from '../lib/weekly.ts'
 import { Icon, PageHeader, Section, Stats } from '../components/ui.tsx'
+import { VOLUME_MAX, VOLUME_MIN } from '../lib/muscles.ts'
+import { ExerciseListView, MonthView, TrendView } from './Stats.tsx'
 
 const STATUS_CLS: Record<ProgressStatus, string> = {
   'load-up': 'bg-emerald-500/15 text-emerald-400',
@@ -25,9 +27,6 @@ const STATUS_CLS: Record<ProgressStatus, string> = {
   new: 'bg-zinc-800 text-zinc-500',
 }
 
-/** 주간 볼륨 기준: 근육당 주 10~20세트, 주 2회 이상(K2.2, K5.3) */
-const VOLUME_MIN = 10
-const VOLUME_MAX = 20
 
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1))
 
@@ -42,7 +41,41 @@ function filterOf(x: ExerciseReview): Exclude<Filter, 'all'> {
 
 const TREND_WEEKS = 8
 
+type View = 'week' | 'trend' | 'month' | 'exercises'
+const VIEW_LABEL: Record<View, string> = { week: '주간', trend: '추이', month: '월간', exercises: '종목' }
+
+/**
+ * 점검 탭. 주간 점검과 운동 뒤 분석(여러 주 추이, 월간 리포트, 종목 목록)을 위 칸으로 바꿔 본다.
+ * 칸은 주소(?v=)에 남기되 기록을 쌓지 않는다(replace). 그래서 종목 상세에서 뒤로 오면 보던 칸으로, 한 번 더 뒤로 가면 홈으로 간다.
+ */
 export function Weekly() {
+  const [params, setParams] = useSearchParams()
+  const v = params.get('v')
+  const view: View = v === 'trend' || v === 'month' || v === 'exercises' ? v : 'week'
+  return (
+    <div className="space-y-5">
+      <div role="tablist" aria-label="점검 보기" className="grid grid-cols-4 gap-1 rounded-xl bg-zinc-900 p-1">
+        {(Object.keys(VIEW_LABEL) as View[]).map((k) => (
+          <button
+            key={k}
+            role="tab"
+            aria-selected={k === view}
+            onClick={() => setParams(k === 'week' ? {} : { v: k }, { replace: true })}
+            className={`h-9 rounded-lg text-sm ${k === view ? 'bg-zinc-700 font-semibold text-zinc-50' : 'text-zinc-400'}`}
+          >
+            {VIEW_LABEL[k]}
+          </button>
+        ))}
+      </div>
+      {view === 'week' && <WeekView />}
+      {view === 'trend' && <TrendView />}
+      {view === 'month' && <MonthView />}
+      {view === 'exercises' && <ExerciseListView />}
+    </div>
+  )
+}
+
+function WeekView() {
   const thisWeek = weekStartOf(toDateStr())
   const [weekStart, setWeekStart] = useState(thisWeek)
   const [filter, setFilter] = useState<Filter>('all')
@@ -131,7 +164,10 @@ export function Weekly() {
                 <li key={x.eq.equipment.id} className="card p-4">
                   <div className="flex items-start justify-between gap-2">
                     <p className="min-w-0 font-semibold">
-                      {x.eq.name} <span className="text-xs font-normal text-zinc-500">{x.gymName}</span>
+                      <Link to={`/exercise/${x.eq.exercise.id}`} className="text-emerald-400">
+                        {x.eq.name}
+                      </Link>{' '}
+                      <span className="text-xs font-normal text-zinc-500">{x.gymName}</span>
                     </p>
                     <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_CLS[x.status]}`}>
                       {STATUS_LABEL[x.status]}
