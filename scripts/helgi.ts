@@ -202,15 +202,25 @@ function planTargets(text: string, d: Dataset): CoachTarget[] {
     throw new Error(`weekStart는 월요일 날짜(YYYY-MM-DD)여야 합니다: ${input.weekStart}`)
   }
   const gymId = new Map(d.gyms.map((g) => [normalizeName(g.name), g.id]))
-  const exId = new Map<string, string>()
-  for (const e of d.exercises) for (const n of [e.name, ...e.aliases]) exId.set(normalizeName(n), e.id)
+  // 띄어쓰기만 다른 동작("암 풀다운"과 "암풀 다운")이 따로 있을 수 있어, 이름이 맞는 동작을 모두 모은 뒤 헬스장으로 좁힌다.
+  const exIds = new Map<string, Set<string>>()
+  for (const e of d.exercises)
+    for (const n of [e.name, ...e.aliases]) {
+      const key = normalizeName(n)
+      exIds.set(key, (exIds.get(key) ?? new Set()).add(e.id))
+    }
   const t = Date.now()
   const errors: string[] = []
   const rows: CoachTarget[] = []
   for (const x of input.targets ?? []) {
     const g = gymId.get(normalizeName(x.gym ?? ''))
-    const e = exId.get(normalizeName(x.exercise ?? ''))
-    const q = d.equipment.find((q) => q.gymId === g && q.exerciseId === e)
+    const e = exIds.get(normalizeName(x.exercise ?? ''))
+    const found = d.equipment.filter((q) => q.gymId === g && e?.has(q.exerciseId))
+    const q = found[0]
+    if (found.length > 1) {
+      errors.push(`${x.gym} / ${x.exercise}: 이름이 같은 기구가 ${found.length}개라 하나로 정할 수 없습니다.`)
+      continue
+    }
     if (!q) {
       errors.push(`${x.gym} / ${x.exercise}: ${!g ? '헬스장' : !e ? '동작' : '그 헬스장의 기구'}을 찾을 수 없습니다.`)
       continue
